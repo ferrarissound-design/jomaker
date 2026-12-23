@@ -1,15 +1,15 @@
-import { TILE } from './stage.js?v=20260916-enemy-direction-1';
+import { TILE } from './stage.js';
 import {
   ENEMY_VISUAL_WIDTH_TILES,
   paintAnimeEnemy,
   drawAnimeEnemy as drawBaseAnimeEnemy,
   makeAnimeEnemy as makeBaseAnimeEnemy,
   animateAnimeEnemy as animateBaseAnimeEnemy
-} from './anime-enemies.js?base=20260916-enemy-pixel-clean-1';
+} from './anime-enemies.js';
 
 export { ENEMY_VISUAL_WIDTH_TILES, paintAnimeEnemy };
 
-const SMALL_CARNIVORE_SHEET_SRC = new URL('../9475BE2E-4E23-4213-89A7-5AB11EF76B44.png', import.meta.url).href;
+const SMALL_CARNIVORE_SHEET_SRC = new URL('./assets/sprites/9475BE2E-4E23-4213-89A7-5AB11EF76B44.webp', import.meta.url).href;
 const COLUMNS = 4;
 const ROWS = 2;
 const FRAME_WIDTH = 480;

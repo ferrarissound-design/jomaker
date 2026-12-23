@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-36 -18 850 224" stroke-linejoin="round">
+<title>ジョーメーカー</title>
+<defs>
+<linearGradient id="a" x2="0" y2="1"><stop stop-color="#ffff95"/><stop offset=".35" stop-color="#ffea38"/><stop offset="1" stop-color="#ffb20a"/></linearGradient>
+<linearGradient id="b" x2="0" y2="1"><stop stop-color="white"/><stop offset=".6" stop-color="white"/><stop offset="1" stop-color="#b6efff"/></linearGradient>
+<path id="g0" transform="translate(78 95) rotate(-12) skewX(-6) scale(0.126 -0.126) translate(-520.0 -446.0)" d="M783 760Q811 826 821 899L906 879Q897 807 869 739ZM894 732Q920 793 933 872L1017 851Q1009 781 980 711ZM505 516Q437 541 346.5 559.0Q256 577 118 592Q131 638 141.0 690.0Q151 742 155 780Q402 752 550 684ZM23 243Q210 243 332.5 267.5Q455 292 543 348Q623 399 667.0 495.0Q711 591 728 738Q788 717 846.5 701.5Q905 686 990 666Q966 480 899.5 364.0Q833 248 717 166Q613 92 474.0 52.0Q335 12 130 -7Q108 74 86.5 129.5Q65 185 23 243ZM420 315Q334 335 243.5 344.0Q153 353 45 353Q50 400 50 450Q50 499 45 552Q165 547 262.0 533.5Q359 520 450 496Z"/>
+<path id="g1" transform="translate(187 109) rotate(-6) skewX(-6) scale(0.124 -0.124) translate(-491.0 -302.0)" d="M137 589H868V15H124Q124 144 114 204Q330 197 644 195V229H152V381H644V416H137Z"/>
+<path id="g2" transform="translate(276 92) rotate(-6) skewX(-6) scale(0.086 -0.086) translate(-505.5 -368.0)" d="M939 251H72V485H939Z"/>
+<path id="g3" transform="translate(376 85) rotate(3) skewX(-6) scale(0.129 -0.129) translate(-487.5 -377.0)" d="M778 31 740 0Q671 94 600 167Q512 113 400.5 71.0Q289 29 164 4Q133 75 98.5 134.0Q64 193 4 258Q245 281 396 337Q277 416 139 468L302 656Q456 586 600 490Q638 557 638 643Q638 695 625 754H891Q901 698 901 643Q901 473 797 338Q890 258 971 163Q923 142 880.5 111.0Q838 80 778 31Z"/>
+<path id="g4" transform="translate(488 80) rotate(-5) skewX(-6) scale(0.091 -0.091) translate(-505.5 -368.0)" d="M939 251H72V485H939Z"/>
+<path id="g5" transform="translate(600 79) rotate(3) skewX(-6) scale(0.115 -0.115) translate(-489.0 -374.5)" d="M960 667 961 419Q961 336 960 295Q958 193 917.0 131.5Q876 70 792.0 38.5Q708 7 567 -7Q505 106 459 163Q355 50 114 -4Q81 118 17 236Q192 255 255 326Q294 369 308 444H87V667H320V756H581Q581 696 580 667ZM708 375Q708 405 705 444H568Q551 314 509 234Q593 232 633.5 242.0Q674 252 691.0 282.0Q708 312 708 375Z"/>
+<path id="g6" transform="translate(707 76) rotate(-7) skewX(-6) scale(0.097 -0.097) translate(-505.5 -368.0)" d="M939 251H72V485H939Z"/>
+
+<g id="jo"><use xlink:href="#g0"/><use xlink:href="#g1"/><use xlink:href="#g2"/></g>
+<g id="maker"><use xlink:href="#g3"/><use xlink:href="#g4"/><use xlink:href="#g5"/><use xlink:href="#g6"/></g>
+<g id="logo"><use xlink:href="#jo"/><use xlink:href="#maker"/></g>
+<path id="star" d="M0 -30 Q4 -4 25 0 Q4 5 0 30 Q-4 5 -25 0 Q-4 -4 0 -30Z" fill="#fff03b" stroke="white" stroke-width="4"/>
+</defs>
+<use xlink:href="#logo" stroke="#ffffff" stroke-width="260" y="12"/>
+<use xlink:href="#logo" stroke="#ffffff" stroke-width="260"/>
+<use xlink:href="#logo" stroke="#10284a" stroke-width="177" y="12"/>
+<use xlink:href="#logo" stroke="#10284a" stroke-width="175"/>
+<use xlink:href="#logo" stroke="#10284a" stroke-width="70" y="4"/>
+<use xlink:href="#jo" fill="#ec7804" y="6"/>
+<use xlink:href="#maker" fill="#419bd5" y="6"/>
+<use xlink:href="#jo" fill="url(#a)"/>
+<use xlink:href="#maker" fill="url(#b)"/>
+<use xlink:href="#star" transform="translate(243 32) scale(.71)"/>
+<use xlink:href="#star" transform="translate(751 23) scale(1.04)"/>
+<use xlink:href="#star" transform="translate(785 46) scale(.49)"/>
+<use xlink:href="#star" transform="translate(-8 121) scale(.72)"/>
+</svg>

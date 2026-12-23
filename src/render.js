@@ -1,46 +1,21 @@
-import { drawAnimeEnemy, ENEMY_VISUAL_WIDTH_TILES } from './anime-enemies.js?v=20260916-enemy-direction-1';
-import { TILE, PARTS } from './stage.js?v=20260916-enemy-direction-1';
-import { drawBackground } from './backgrounds.js?v=20260916-enemy-direction-1';
-import { TOA_FRAMES, TOA_SPRITE_SRC, JO_FRAMES, JO_SPRITE_SRC, MOMOSE_FRAMES, MOMOSE_SPRITE_SRC, characterFrameFor } from './player-characters.js';
+import { drawJuracore, drawPoweredPlayerEffect } from './render-juracore.js';
+import { tileFace } from './tile-art.js';
+import { drawAnimeEnemy, ENEMY_VISUAL_WIDTH_TILES } from './anime-enemies-sprites.js';
+import { TILE, PARTS } from './stage.js';
+import { drawBackground } from './backgrounds.js';
+import { characterFrameFor } from './player-characters.js';
+import { PLAYER_SHEETS, DINO, drawVectorPlayer, selectedSkin } from './player-sprites.js';
 
-
-const PLAYER_WALK_RIGHT_SOURCES = ['./029A536A-CC50-4049-B511-605245126177.png', './7B1D2CC0-C6BB-4150-83C2-ACAF5D70B983.png'];
-const PLAYER_WALK_RIGHT_FRAMES = PLAYER_WALK_RIGHT_SOURCES.map(src => {
-  const image = new Image();
-  image.decoding = 'async';
-  image.src = src;
-  return image;
-});
-
-const PLAYER_WALK_LEFT_FRAMES = ['./594F8DAD-DC51-4DFF-9AC3-784FCB70FF74.png', './90285534-ECDC-4BA6-96D4-BBA630AE34B7.png'].map(src => {
-  const image = new Image();
-  image.decoding = 'async';
-  image.src = src;
-  return image;
-});
-
-const PLAYER_JUMP_FRAME = new Image();
-PLAYER_JUMP_FRAME.decoding = 'async';
-PLAYER_JUMP_FRAME.src = './B1003C9C-4C47-4249-B6A9-1507F723BB9B.png';
-
-const PLAYER_LEFT_JUMP_FRAME = new Image();
-PLAYER_LEFT_JUMP_FRAME.decoding = 'async';
-PLAYER_LEFT_JUMP_FRAME.src = './70FE4599-3EA7-4DB1-A5DA-43DE8A833E60.png';
-
-const PLAYER_IDLE_FRAME = new Image();
-PLAYER_IDLE_FRAME.decoding = 'async';
-PLAYER_IDLE_FRAME.src = './9914630D-0C2F-469E-B82B-ED918A8EFB35.png';
-
-const MOMOSE_SPRITE = new Image();
-MOMOSE_SPRITE.decoding = 'async';
-MOMOSE_SPRITE.src = MOMOSE_SPRITE_SRC;
-
-const TOA_SPRITE = new Image();
-TOA_SPRITE.decoding = 'async';
-TOA_SPRITE.src = TOA_SPRITE_SRC;
-const JO_SPRITE = new Image();
-JO_SPRITE.decoding = 'async';
-JO_SPRITE.src = JO_SPRITE_SRC;
+const spriteImages = new Map();
+function getSprite(src) {
+  if (!spriteImages.has(src)) {
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = src;
+    spriteImages.set(src, image);
+  }
+  return spriteImages.get(src);
+}
 
 export function drawPart(ctx, type, x, y, size = TILE, time = 0, active = false, props = null) {
   ctx.save();
@@ -48,24 +23,17 @@ export function drawPart(ctx, type, x, y, size = TILE, time = 0, active = false,
   ctx.scale(size / TILE, size / TILE);
   ctx.fillStyle = PARTS[type]?.[2] ?? '#fff';
 
-  if (type === 'ground') {
-    ctx.fillStyle = '#bd8051'; ctx.fillRect(0, 0, 48, 48);
-    ctx.fillStyle = '#d99b61'; ctx.fillRect(0, 10, 48, 20);
-    ctx.strokeStyle = '#f2bc7b'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-    for (const [px, py] of [[8,19],[30,33],[39,22]]) {
-      ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(px+4,py-1); ctx.stroke();
-    }
-    ctx.fillStyle = '#73c844'; ctx.strokeStyle = '#36583b'; ctx.lineWidth = 1.5;
-    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(48,0);ctx.lineTo(48,8);
-    for(let px=48;px>0;px-=8)ctx.quadraticCurveTo(px-4,16,px-8,8);
-    ctx.lineTo(0,0);ctx.fill();ctx.stroke();
-    ctx.fillStyle = '#b8ed70';ctx.fillRect(0,0,48,3);
+  if (type === 'ground' || type === 'block' || type === 'platform') {
+    ctx.drawImage(tileFace(type), 0, 0, 48.25, 48);
   }
 
-  if (['block', 'breakable', 'switchBlock', 'pressureBlock', 'timerBlock'].includes(type)) {
+  if (['breakable', 'switchBlock', 'pressureBlock', 'timerBlock'].includes(type)) {
     ctx.beginPath();
-    ctx.roundRect(1, 1, 46, 46, 6);
+    ctx.roundRect(1.5, 1.5, 45, 45, 5);
     ctx.fill();
+    ctx.strokeStyle = '#532715a8';
+    ctx.lineWidth = 2;
+    ctx.stroke();
     if (type === 'breakable') {
       ctx.strokeStyle = '#8a5d42';
       ctx.lineWidth = 3;
@@ -75,7 +43,7 @@ export function drawPart(ctx, type, x, y, size = TILE, time = 0, active = false,
       ctx.moveTo(22, 22); ctx.lineTo(37, 39);
       ctx.stroke();
     } else {
-      ctx.fillStyle = type === 'ground' ? '#8bc8a0' : type === 'switchBlock' ? '#ffd1cd' : type === 'pressureBlock' ? '#c9e8ee' : type === 'timerBlock' ? '#f4dec0' : '#ffd28a';
+      ctx.fillStyle = type === 'switchBlock' ? '#ffd1cd' : type === 'pressureBlock' ? '#c9e8ee' : type === 'timerBlock' ? '#f4dec0' : '#ffd28a';
       ctx.fillRect(4, 3, 40, 6);
       ctx.fillStyle = '#152c3620';
       ctx.fillRect(7, 28, 12, 4);
@@ -83,17 +51,28 @@ export function drawPart(ctx, type, x, y, size = TILE, time = 0, active = false,
     }
   }
 
-  if (type === 'platform' || type === 'movingPlatform') {
+  if (type === 'movingPlatform') {
+    ctx.fillStyle = '#235349';
     ctx.beginPath();
-    ctx.roundRect(0, 0, 48, 12, 5);
+    ctx.roundRect(0, 0, 48, 18, 4);
     ctx.fill();
-    ctx.fillStyle = '#d8f5ed';
-    ctx.fillRect(5, 2, 38, 3);
-    if (type === 'movingPlatform') {
-      ctx.fillStyle = '#315f69';
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillText(props?.axis === 'y' ? '↕' : '↔', 17, 29);
+    ctx.fillStyle = '#419383';
+    ctx.fillRect(1, 2, 46, 13);
+    ctx.fillStyle = '#b7f360';
+    ctx.fillRect(1, 1, 46, 4);
+    ctx.fillStyle = '#ffdb58';
+    ctx.fillRect(5, 5, 38, 9);
+    ctx.translate(24, 9);
+    if (props?.axis === 'y') ctx.rotate(Math.PI / 2);
+    ctx.strokeStyle = '#133341';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (const dx of [-1, 1]) {
+      ctx.moveTo(dx * 3, -3);
+      ctx.lineTo(dx * 7, 0);
+      ctx.lineTo(dx * 3, 3);
     }
+    ctx.stroke();
   }
 
   if (type === 'crate') {
@@ -134,19 +113,15 @@ export function drawPart(ctx, type, x, y, size = TILE, time = 0, active = false,
   }
 
   if (type === 'coin') {
-    ctx.beginPath();
-    ctx.ellipse(24, 24, 11 + Math.sin(time * 3) * 2, 15, 0, 0, 7);
-    ctx.fill();
-    ctx.strokeStyle = '#fff1ad'; ctx.lineWidth = 3; ctx.stroke();
-    ctx.fillStyle = '#b38239'; ctx.fillRect(22, 17, 4, 14);
+    const width = 28 + Math.sin(time * 3) * 4;
+    ctx.drawImage(tileFace('coin'), 24 - width / 2, 8, width, 32);
   }
 
-  if (type === 'key') {
-    ctx.strokeStyle = '#9a7428';
-    ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.arc(18, 20, 8, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(24, 25); ctx.lineTo(40, 39); ctx.lineTo(34, 39); ctx.moveTo(35, 34); ctx.lineTo(40, 29); ctx.stroke();
+  if (type === 'key' || type === 'spike') {
+    ctx.drawImage(tileFace(type), 0, 0, 48, 48);
   }
+
+  if (type === 'juracore') drawJuracore(ctx, 0, 0, time);
 
   if (type === 'door' || type === 'enemyDoor') {
     ctx.beginPath(); ctx.roundRect(7, 3, 34, 45, 6); ctx.fill();
@@ -178,164 +153,26 @@ export function drawPart(ctx, type, x, y, size = TILE, time = 0, active = false,
     ctx.beginPath(); ctx.ellipse(24, 25, 7 + pulse / 2, 12, 0, 0, Math.PI * 2); ctx.stroke();
   }
 
-  if (type === 'spike') {
-    for (let i = 0; i < 3; i++) {
-      ctx.beginPath(); ctx.moveTo(i * 16, 46); ctx.lineTo(i * 16 + 8, 10); ctx.lineTo(i * 16 + 16, 46); ctx.fill();
-    }
-  }
-
   if (type === 'enemy' || type === 'flyingEnemy' || type === 'trikeEnemy') {
     drawAnimeEnemy(ctx, type, -8, -9, 64, 56, time, props?.direction === 'left' ? -1 : 1);
   }
 
-  if (type === 'checkpoint') {
-    ctx.fillStyle = active ? '#2c7c9b' : '#6fb8d7';
-    ctx.fillRect(10, 7, 4, 41);
-    ctx.beginPath(); ctx.arc(24, 18, 12 + (active ? Math.sin(time * 5) : 0), 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 15px sans-serif'; ctx.fillText('✦', 18, 24);
-  }
-
-  if (type === 'goal' || type === 'start') {
-    ctx.fillRect(10, 6, 4, 42);
-    ctx.beginPath(); ctx.moveTo(14, 6); ctx.lineTo(41, 14); ctx.lineTo(14, 26); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.fillText(type === 'goal' ? '★' : 'S', 17, 20);
+  if (type === 'checkpoint' || type === 'start' || type === 'goal') {
+    ctx.drawImage(tileFace(active ? 'reached' : type), 0, 0, 48, 48);
   }
 
   ctx.restore();
 }
 
-function drawVectorPlayer(ctx, p, time) {
-  const dir = p.facing ?? (p.vx < 0 ? -1 : 1);
-  const running = p.grounded && Math.abs(p.vx) > 1;
-  const step = running ? Math.sin(time * 18) * 2.8 : 0;
-  const bob = running ? Math.abs(Math.sin(time * 18)) * 1.2 : (!p.grounded ? -1.5 : 0);
-
-  ctx.save();
-  ctx.translate(p.x + p.w / 2, p.y + bob);
-  ctx.scale(dir, 1);
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-
-  // Tail: the silhouette intentionally extends beyond the physics hitbox.
-  ctx.fillStyle = '#73cb7e';
-  ctx.beginPath();
-  ctx.moveTo(-7, 17);
-  ctx.bezierCurveTo(-18, 15, -29, 20, -38, 28);
-  ctx.bezierCurveTo(-25, 25, -14, 26, -4, 29);
-  ctx.closePath();
-  ctx.fill();
-
-  // Back bumps.
-  ctx.fillStyle = '#5caf69';
-  for (let i = 0; i < 4; i++) {
-    ctx.beginPath();
-    ctx.arc(-8 + i * 5, 12 - Math.abs(i - 1.5), 2.7, Math.PI, 0);
-    ctx.fill();
-  }
-
-  // Body and pale belly.
-  ctx.fillStyle = '#82d98a';
-  ctx.beginPath();
-  ctx.ellipse(-1, 24, 17, 13, -0.08, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#dff2c9';
-  ctx.beginPath();
-  ctx.ellipse(5, 26, 9, 9, -0.15, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Legs with a tiny run cycle.
-  ctx.fillStyle = '#67bd73';
-  ctx.beginPath(); ctx.roundRect(-8, 29 + step, 9, 11 - step * .25, 4); ctx.fill();
-  ctx.beginPath(); ctx.roundRect(5, 29 - step, 9, 11 + step * .25, 4); ctx.fill();
-
-  // Feet and claws.
-  ctx.fillStyle = '#5aa866';
-  ctx.beginPath(); ctx.roundRect(-10, 37 + step, 13, 5, 3); ctx.fill();
-  ctx.beginPath(); ctx.roundRect(3, 37 - step, 14, 5, 3); ctx.fill();
-  ctx.fillStyle = '#f4f0d6';
-  ctx.beginPath();
-  ctx.moveTo(-8, 40 + step); ctx.lineTo(-4, 39 + step); ctx.lineTo(-5, 42 + step);
-  ctx.moveTo(8, 40 - step); ctx.lineTo(12, 39 - step); ctx.lineTo(11, 42 - step);
-  ctx.fill();
-
-  // Tiny T-rex arms.
-  ctx.strokeStyle = '#65b970';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(8, 24);
-  ctx.lineTo(15, 28);
-  ctx.lineTo(19, 26);
-  ctx.stroke();
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(18, 26); ctx.lineTo(21, 24);
-  ctx.moveTo(18, 27); ctx.lineTo(22, 28);
-  ctx.stroke();
-
-  // Oversized head and snout, inspired by the soft 3D dinosaur reference.
-  ctx.fillStyle = '#8be393';
-  ctx.beginPath();
-  ctx.ellipse(10, 11, 14, 12, -0.12, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(20, 15, 13, 8.5, 0.03, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Brow gives it the grumpy-cute T-rex expression.
-  ctx.fillStyle = '#6ec877';
-  ctx.beginPath();
-  ctx.ellipse(10, 6, 9, 3.3, -0.22, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Mouth.
-  ctx.fillStyle = '#653d3d';
-  ctx.beginPath();
-  ctx.roundRect(12, 14, 18, 7, 3);
-  ctx.fill();
-  ctx.fillStyle = '#e98a88';
-  ctx.beginPath();
-  ctx.roundRect(18, 18, 10, 3, 2);
-  ctx.fill();
-
-  // Teeth.
-  ctx.fillStyle = '#fffdf0';
-  for (let i = 0; i < 4; i++) {
-    const tx = 14 + i * 4;
-    ctx.beginPath();
-    ctx.moveTo(tx, 14);
-    ctx.lineTo(tx + 2, 18);
-    ctx.lineTo(tx + 4, 14);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // Eye with a vertical pupil.
-  ctx.fillStyle = '#f5d46f';
-  ctx.beginPath(); ctx.ellipse(11, 10, 3.7, 4.6, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#273a32';
-  ctx.beginPath(); ctx.ellipse(11.5, 10, 1.1, 3.2, 0, 0, Math.PI * 2); ctx.fill();
-
-  // Nostril.
-  ctx.fillStyle = '#355d45';
-  ctx.beginPath(); ctx.ellipse(26, 12, 1.5, 1.1, 0, 0, Math.PI * 2); ctx.fill();
-
-  ctx.restore();
-}
-
-
-export function drawPlayer(ctx, p, time) {
-  const selectedCharacter = p.character ?? (typeof localStorage === 'undefined' ? 'dino' : localStorage.getItem('jomaker.playerCharacter')) ?? 'dino';
-  const sheetCharacter = selectedCharacter === 'momose'
-    ? { image: MOMOSE_SPRITE, frames: MOMOSE_FRAMES, minHeight: 70 }
-    : selectedCharacter === 'jo' ? { image: JO_SPRITE, frames: JO_FRAMES, minHeight: 72 }
-      : selectedCharacter === 'toa' ? { image: TOA_SPRITE, frames: TOA_FRAMES, minHeight: 70 } : null;
-  if (sheetCharacter?.image.complete && sheetCharacter.image.naturalWidth) {
+export function drawPlayer(ctx, p, time, character = p.character) {
+  const sheetCharacter = PLAYER_SHEETS[selectedSkin(character)];
+  const sheet = sheetCharacter && getSprite(sheetCharacter.src);
+  if (sheet?.complete && sheet.naturalWidth) {
     const source = characterFrameFor(sheetCharacter.frames, p, time);
     const targetHeight = Math.max(p.h * 1.9, sheetCharacter.minHeight);
     const targetWidth = targetHeight * source.w / source.h;
     ctx.drawImage(
-      sheetCharacter.image,
+      sheet,
       source.x, source.y, source.w, source.h,
       p.x + p.w / 2 - targetWidth * ((source.anchorX ?? source.w / 2) / source.w), p.y + p.h - targetHeight,
       targetWidth, targetHeight
@@ -347,10 +184,10 @@ export function drawPlayer(ctx, p, time) {
   const walkingLeft = running && dir < 0;
   const jumpingLeft = !p.grounded && dir < 0;
   const dedicatedLeft = walkingLeft || jumpingLeft;
-  const walkFrames = walkingLeft ? PLAYER_WALK_LEFT_FRAMES : PLAYER_WALK_RIGHT_FRAMES;
+  const walkFrames = walkingLeft ? DINO.walkLeft : DINO.walkRight;
   const frameIndex = running ? Math.floor(time * 8) % 2 : 0;
-  const frame = !p.grounded ? (jumpingLeft ? PLAYER_LEFT_JUMP_FRAME : PLAYER_JUMP_FRAME)
-    : running ? walkFrames[frameIndex] : PLAYER_IDLE_FRAME;
+  const frame = getSprite(!p.grounded ? (jumpingLeft ? DINO.jumpLeft : DINO.jumpRight)
+    : running ? walkFrames[frameIndex] : DINO.idle);
 
   if (!frame?.complete || !frame.naturalWidth || !frame.naturalHeight) {
     drawVectorPlayer(ctx, p, time);
@@ -368,37 +205,44 @@ export function drawPlayer(ctx, p, time) {
   ctx.restore();
 }
 
-export function render(ctx, w, h, stage, camera, scale, editing, game, time, selected, cameraY = 0) {
+export function render(ctx, w, h, stage, camera, scale, editing, game, time, selected, cameraY = 0, character) {
+  if (w <= 0 || h <= 0) return;
   ctx.clearRect(0, 0, w, h);
-  const themed = drawBackground(ctx, w, h, stage.background ?? 'tropicalSea', camera);
-  if (!themed) {
-    ctx.fillStyle = '#e8f2ed'; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#d6e6df';
-    for (let i = -1; i < 8; i++) {
-      const x = i * 230 - (camera * .18) % 230;
-      ctx.beginPath(); ctx.moveTo(x, h); ctx.lineTo(x + 140, h * .24); ctx.lineTo(x + 290, h); ctx.fill();
-    }
-  }
+  ctx.imageSmoothingQuality = 'medium';
+  drawBackground(ctx, w, h, stage, camera, cameraY, scale, editing);
 
   ctx.save();
   ctx.scale(scale, scale);
   ctx.translate(-camera, -cameraY);
 
   if (editing) {
-    ctx.strokeStyle = '#183f4010'; ctx.lineWidth = 1 / scale; ctx.beginPath();
-    for (let x = Math.floor(camera / TILE) * TILE; x < camera + w / scale; x += TILE) {
-      ctx.moveTo(x, 0); ctx.lineTo(x, stage.height * TILE);
+    const night = stage.background === 'classic';
+    const stageW = stage.width * TILE, stageH = stage.height * TILE;
+    const right = Math.min(stageW, camera + w / scale);
+    const bottom = Math.min(stageH, cameraY + h / scale);
+    // Keep non-placeable space visually distinct for short levels and zoomed-out views.
+    ctx.fillStyle = '#1332496e';
+    if(cameraY<0)ctx.fillRect(camera, cameraY, right-camera, -cameraY);
+    ctx.fillRect(stageW, cameraY, Math.max(0, camera + w / scale - stageW), h / scale);
+    ctx.fillRect(camera, stageH, right - camera, Math.max(0, cameraY + h / scale - stageH));
+    ctx.lineWidth = 1 / scale;
+    ctx.strokeStyle = night ? '#ffffff42' : '#16537b45';
+    ctx.beginPath();
+    for (let x = Math.ceil(camera / TILE) * TILE; x <= right; x += TILE) {
+      ctx.moveTo(x, Math.max(0,cameraY)); ctx.lineTo(x, bottom);
     }
-    for (let y = 0; y <= stage.height * TILE; y += TILE) {
-      ctx.moveTo(camera, y); ctx.lineTo(camera + w / scale, y);
+    for (let y = Math.max(0,Math.ceil(cameraY / TILE) * TILE); y <= bottom; y += TILE) {
+      ctx.moveTo(camera, y); ctx.lineTo(right, y);
     }
     ctx.stroke();
   }
 
   for (const o of stage.objects) {
+    if (o.x * TILE < camera - TILE * 2 || o.x * TILE > camera + w / scale + TILE) continue;
+    if (o.y * TILE < cameraY - TILE * 2 || o.y * TILE > cameraY + h / scale + TILE) continue;
     const key = `${o.x},${o.y}`;
-    if (o.x * TILE < camera - TILE || o.x * TILE > camera + w / scale + TILE) continue;
     if (game && ['enemy', 'flyingEnemy', 'trikeEnemy', 'movingPlatform', 'crate'].includes(o.type)) continue;
+    if (o.type === 'juracore' && game?.collectedJuraCores?.has(key)) continue;
     if (game?.coins.has(key) && o.type === 'coin') continue;
     if (game?.collectedKeys.has(key) && o.type === 'key') continue;
     if (game?.openedDoors.has(key) && o.type === 'door') continue;
@@ -418,16 +262,21 @@ export function render(ctx, w, h, stage, camera, scale, editing, game, time, sel
 
   if (editing) {
     drawPart(ctx, 'start', stage.playerStart.x * TILE, stage.playerStart.y * TILE);
-    if (selected) {
-      ctx.strokeStyle = '#234f58'; ctx.lineWidth = 3 / scale;
-      ctx.strokeRect(selected.x * TILE + 1, selected.y * TILE + 1, 46, 46);
+    if (selected && selected.x >= 0 && selected.x < stage.width && selected.y >= 0 && selected.y < stage.height) {
+      const x = selected.x * TILE, y = selected.y * TILE;
+      ctx.fillStyle = '#ffe75955';
+      ctx.fillRect(x, y, TILE, TILE);
+      ctx.strokeStyle = '#124465'; ctx.lineWidth = 4 / scale;
+      ctx.strokeRect(x, y, TILE, TILE);
+      ctx.strokeStyle = '#ffe759'; ctx.lineWidth = 2 / scale;
+      ctx.strokeRect(x, y, TILE, TILE);
     }
   }
 
   if (game) {
     for (const platform of game.movingPlatforms) {
       if (platform.x > camera - TILE && platform.x < camera + w / scale + TILE) {
-        drawPart(ctx, 'movingPlatform', platform.x, platform.y, TILE, time, false, platform.props);
+        drawPart(ctx, 'movingPlatform', platform.x, platform.y, TILE, time, false, platform);
       }
     }
     for (const crate of game.crates) {
@@ -440,7 +289,7 @@ export function render(ctx, w, h, stage, camera, scale, editing, game, time, sel
         const enemyType = e.type ?? 'enemy';
         const flying = enemyType === 'flyingEnemy';
         const ew = TILE * (ENEMY_VISUAL_WIDTH_TILES[enemyType] ?? ENEMY_VISUAL_WIDTH_TILES.enemy), eh = ew * 140 / 160;
-        const direction = flying ? -1 : (enemyType === 'trikeEnemy' ? e.direction : (e.vx < 0 ? -1 : 1));
+        const direction = enemyType === 'trikeEnemy' ? e.direction : (e.vx < 0 ? -1 : 1);
         drawAnimeEnemy(ctx, enemyType, e.x + e.w / 2 - ew * (direction < 0 ? .45 : .55),
           flying ? e.y + e.h / 2 - eh * .55 : e.y + e.h - eh * 132 / 140,
           ew, eh, time, direction, e.state);
@@ -452,7 +301,8 @@ export function render(ctx, w, h, stage, camera, scale, editing, game, time, sel
       ctx.ellipse(shot.x + shot.w / 2, shot.y + shot.h / 2, shot.w / 2, shot.h / 2, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    drawPlayer(ctx, game.player, time);
+    drawPlayer(ctx, game.player, time, character);
+    drawPoweredPlayerEffect(ctx, game, time);
   }
 
   ctx.restore();

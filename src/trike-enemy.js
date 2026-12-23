@@ -1,4 +1,4 @@
-import { TILE } from './stage.js?v=20260916-enemy-direction-1';
+import { TILE } from './stage.js';
 
 export const TRIKE_WALK_SPEED = 60;
 export const TRIKE_SLIDE_SPEED = 290;

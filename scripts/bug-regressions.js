@@ -2,13 +2,13 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH || undefined});
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  // Exercise the supported offline Canvas fallback without relying on a CDN.
-  await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
+  // Exercise the supported offline Canvas fallback without relying on WebGL.
+  await page.route('**/vendor/three/**', route => route.abort());
   await page.goto('http://localhost:5173');
   for (const [width, height] of [[20, 14], [100, 14], [10, 8]]) {
     await page.evaluate(async ({ width, height }) => {

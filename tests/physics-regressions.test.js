@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import '../src/engine-fixes.js?v=20260916-enemy-direction-1';
-import { GameEngine } from '../src/engine.js?v=20260916-enemy-direction-1';
-import { createStage } from '../src/stage.js?v=20260916-enemy-direction-1';
+import { GameEngine } from '../src/engine.js';
+import { createStage } from '../src/stage.js';
 
 const idle = { left: false, right: false, jump: false, jumpHeld: false };
 const advance = (game, frames, input = idle) => {
@@ -69,4 +68,27 @@ test('timer blocks stay hidden and non-solid until they can safely return', () =
 
   assert.equal(game.timerGate, 0);
   assert.equal(game.solids.has('4,11'), true);
+});
+
+test('moving platforms reverse together when they would collide', () => {
+  const stage = createStage();
+  stage.objects.push({ type: 'movingPlatform', x: 4, y: 9 }, { type: 'movingPlatform', x: 5, y: 9 });
+  const game = new GameEngine(stage);
+  const [left, right] = game.movingPlatforms;
+  right.motionDirection = -1;
+  game.step(1 / 120, idle);
+  assert.equal(left.x + left.w, right.x);
+  game.step(1 / 120, idle);
+  assert.ok(left.x + left.w < right.x);
+});
+
+test('moving platform reverses before entering a closed gate', () => {
+  const stage = createStage();
+  stage.objects.push({ type: 'movingPlatform', x: 4, y: 9 }, { type: 'timerBlock', x: 5, y: 9 });
+  const game = new GameEngine(stage);
+  const [platform] = game.movingPlatforms;
+  game.step(1 / 120, idle);
+  assert.equal(platform.x, platform.baseX);
+  game.step(1 / 120, idle);
+  assert.ok(platform.x < platform.baseX);
 });

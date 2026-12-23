@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStage, createStageId, gridLine, StageEditor, StageStore, validateStage, resizeStage, resetStageLayout } from '../src/stage.js?v=20260916-enemy-direction-1';
-import { GameEngine } from '../src/engine.js?v=20260916-enemy-direction-1';
-import { encodeStage, decodeStage } from '../src/share.js?v=20260916-enemy-direction-1';
+import { createStage, createStageId, gridLine, StageEditor, StageStore, validateStage, resizeStage, resetStageLayout } from '../src/stage.js';
+import { GameEngine } from '../src/engine.js';
+import { encodeStage, decodeStage } from '../src/share.js';
 const idle={left:false,right:false,jump:false,jumpHeld:false};
 const advance=(g,n,input=idle)=>{for(let i=0;i<n;i++)g.step(1/120,input);};
 test('reset preserves custom dimensions and metadata, remains saveable and supports undo',()=>{
@@ -96,7 +96,7 @@ test('reset restarts moving-platform time without a phase jump',()=>{const s=cre
 
 test('new stages use tropical background while legacy stages remain valid',()=>{const fresh=createStage();assert.equal(fresh.background,'tropicalSea');const legacy=structuredClone(fresh);delete legacy.background;assert.doesNotThrow(()=>validateStage(legacy));});
 
-test('configurable parts receive defaults and reject invalid props',()=>{const e=new StageEditor(createStage());e.place('cannon',30,11);const cannon=e.stage.objects.find(o=>o.type==='cannon');assert.equal(cannon.props.direction,'right');assert.equal(cannon.props.interval,1.65);const bad=structuredClone(e.stage);bad.objects.find(o=>o.type==='cannon').props.interval=.1;assert.throws(()=>validateStage(bad),/大砲/);});
+test('configurable parts receive defaults and reject invalid props',()=>{const e=new StageEditor(createStage());e.place('cannon',30,11);const cannon=e.stage.objects.find(o=>o.type==='cannon');assert.equal(cannon.props.direction,'left');assert.equal(cannon.props.interval,1.65);const bad=structuredClone(e.stage);bad.objects.find(o=>o.type==='cannon').props.interval=.1;assert.throws(()=>validateStage(bad),/大砲/);});
 
 test('moving platform settings control axis distance and speed',()=>{const s=createStage();s.objects.push({type:'movingPlatform',x:5,y:7,props:{axis:'y',distance:3,speed:2}});const g=new GameEngine(s);const p=g.movingPlatforms.at(-1);const x=p.x,y=p.y;advance(g,30);assert.equal(p.x,x);assert.notEqual(p.y,y);assert.equal(p.distance,3);assert.equal(p.speed,2);});
 

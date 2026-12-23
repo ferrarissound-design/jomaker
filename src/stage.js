@@ -22,6 +22,7 @@ export const PARTS = {
   timerSwitch: ['◷', '時間スイッチ', '#d79c58'],
   timerBlock: ['▨', '時間ブロック', '#dfb074'],
   coin: ['●', 'コイン', '#ffd572'],
+  juracore: ['✹', 'ジュラコア', '#e79032'],
   spike: ['▲', 'トゲ', '#e98283'],
   trikeEnemy: ['◈', 'トリケラ', '#d77b5c'],
   enemy: ['◆', '小型肉食恐竜', '#c98a63'],
@@ -35,7 +36,7 @@ export const PART_DEFAULTS = {
   movingPlatform: { axis: 'x', distance: 2, speed: 1.25 },
   trikeEnemy: { direction: 'left' },
   enemy: { direction: 'left' },
-  cannon: { direction: 'right', interval: 1.65 },
+  cannon: { direction: 'left', interval: 1.65 },
   timerSwitch: { duration: 3.2 },
   warp: { target: '' }
 };
@@ -175,7 +176,7 @@ export function validateStage(s) {
   const occupied = new Set();
   for (const o of s.objects) {
     const key = `${o.x},${o.y}`;
-    if (!inside(o) || !PARTS[o.type] || o.type === 'start' || occupied.has(key)) {
+    if (!inside(o) || typeof o.type !== "string" || !Object.hasOwn(PARTS,o.type) || o.type === 'start' || occupied.has(key)) {
       throw new Error('パーツ配置が正しくありません');
     }
     validateProps(o);
