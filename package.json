@@ -10,6 +10,7 @@
     "test": "node --test",
     "preview": "node scripts/serve.js dist",
     "browser-check": "node scripts/browser-check.js",
-    "browser-regressions": "node scripts/bug-regressions.js"
+    "browser-regressions": "node scripts/bug-regressions.js",
+    "browser-all": "npm run browser-check && npm run browser-regressions && node scripts/records-browser-check.js && node scripts/maker-check.js && node scripts/play-check.js"
   }
 }

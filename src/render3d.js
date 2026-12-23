@@ -1,22 +1,21 @@
-import { makeAnimeEnemy, animateAnimeEnemy } from './anime-enemies.js?v=20260916-enemy-direction-1';
-import { TILE, PARTS } from './stage.js?v=20260916-enemy-direction-1';
-import { initAnimeStyle, makeGrassBlock, buildAnimeBackdrop } from './anime-world.js?v=20260916-enemy-direction-1';
-import { TOA_FRAMES, TOA_SPRITE_SRC, JO_FRAMES, JO_SPRITE_SRC, MOMOSE_FRAMES, MOMOSE_SPRITE_SRC, characterFrameNameFor } from './player-characters.js';
+import { makeJuracore, updateJuracore, updatePowerAura } from './render3d-juracore.js';
+import { makeStagePart } from './anime-stage-parts.js';
+import { makeAnimeEnemy, animateAnimeEnemy } from './anime-enemies-sprites.js';
+import { TILE, PARTS } from './stage.js';
+import { initAnimeStyle, makeTerrain, buildAnimeBackdrop, makeCoin, tileMaterial } from './anime-world.js';
+import { characterFrameNameFor } from './player-characters.js';
+import { PLAYER_SHEETS, DINO, drawVectorPlayer, selectedSkin } from './player-sprites.js';
 
-const THREE_CDN = 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
-let threePromise = null;
-
-export async function createPlayRenderer(canvas, stage, playerCharacter = (typeof localStorage === 'undefined' ? 'dino' : localStorage.getItem('jomaker.playerCharacter')) ?? 'dino') {
-  threePromise ??= import(THREE_CDN);
-  const THREE = await threePromise;
+export async function createPlayRenderer(canvas, stage, playerCharacter) {
+  const THREE = await import('./vendor/three/three.module.min.js');
   return new ThreePlayRenderer(THREE, canvas, stage, playerCharacter);
 }
 
 export class ThreePlayRenderer {
-  constructor(THREE, canvas, stage, playerCharacter = 'dino') {
+  constructor(THREE, canvas, stage, playerCharacter) {
     this.THREE = THREE;
     this.stage = stage;
-    this.playerCharacter = playerCharacter;
+    this.playerCharacter = selectedSkin(playerCharacter);
     this.canvas = canvas;
     this.materials = new Map();
     this.geometries = new Map();
@@ -37,63 +36,32 @@ export class ThreePlayRenderer {
       powerPreference: 'high-performance'
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
-    this.renderer.shadowMap.enabled = false;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(36, 1, .1, 140);
     this.scene.add(this.camera);
 
-    const hemi = new THREE.HemisphereLight(0xf6fbff, 0x44605a, 1.0);
+    const hemi = new THREE.HemisphereLight(0xf6fbff, 0x88989f, 1.35);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff3d6, 1.5);
+    const sun = new THREE.DirectionalLight(0xfff3df, 1.8);
     sun.position.set(8, 18, 12);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = -18;
-    sun.shadow.camera.right = 18;
-    sun.shadow.camera.top = 18;
-    sun.shadow.camera.bottom = -18;
-    sun.shadow.camera.near = 1;
-    sun.shadow.camera.far = 55;
-    sun.shadow.bias = -.00045;
-    sun.shadow.normalBias = .025;
     this.sun = sun;
     this.scene.add(sun);
 
     this.world = new THREE.Group();
     this.dynamic = new THREE.Group();
-    this.backdrop = new THREE.Group();
-    this.scene.add(this.backdrop, this.world, this.dynamic);
+    this.scene.add(this.world, this.dynamic);
 
-    this.buildBackdrop();
+    this.updateBackdrop = buildAnimeBackdrop(this);
     this.buildStaticStage();
-    const playerTextureLoader = new THREE.TextureLoader();
-    this.playerTextures = ['./029A536A-CC50-4049-B511-605245126177.png', './7B1D2CC0-C6BB-4150-83C2-ACAF5D70B983.png'].map(src => playerTextureLoader.load(src, texture => {
-      texture.colorSpace = THREE.SRGBColorSpace;
-    }));
-    this.playerLeftTextures = ['./594F8DAD-DC51-4DFF-9AC3-784FCB70FF74.png', './90285534-ECDC-4BA6-96D4-BBA630AE34B7.png'].map(src => playerTextureLoader.load(src, texture => {
-      texture.colorSpace = THREE.SRGBColorSpace;
-    }));
-    this.playerJumpTexture = playerTextureLoader.load('./B1003C9C-4C47-4249-B6A9-1507F723BB9B.png', texture => {
-      texture.colorSpace = THREE.SRGBColorSpace;
-    });
-    this.playerLeftJumpTexture = playerTextureLoader.load('./70FE4599-3EA7-4DB1-A5DA-43DE8A833E60.png', texture => {
-      texture.colorSpace = THREE.SRGBColorSpace;
-    });
-    this.playerIdleTexture = playerTextureLoader.load('./9914630D-0C2F-469E-B82B-ED918A8EFB35.png', texture => {
-      texture.colorSpace = THREE.SRGBColorSpace;
-    });
-    this.characterTextures = {
-      momose: this.makeCharacterTextures(MOMOSE_FRAMES, MOMOSE_SPRITE_SRC),
-      jo: this.makeCharacterTextures(JO_FRAMES, JO_SPRITE_SRC),
-      toa: this.makeCharacterTextures(TOA_FRAMES, TOA_SPRITE_SRC)
-    };
+    this.loadPlayerSprites();
     const playerMaterial = new THREE.SpriteMaterial({
-      map: this.playerTextures[0],
+      map: this.fallbackTexture,
+      // Tall character sprites extend above the collision body. Keep the
+      // silhouette readable beside solid tiles and beneath narrow ledges.
+      depthTest: false,
       transparent: true,
       depthWrite: false,
       alphaTest: .02,
@@ -103,37 +71,60 @@ export class ThreePlayRenderer {
     this.playerNode.userData.baseScale = 1.55;
     this.playerNode.userData.ownedMaterial = playerMaterial;
     this.playerNode.scale.set(1.55, 1.55, 1);
-    this.playerNode.position.z = .72;
+    this.playerNode.renderOrder = 4;
     this.dynamic.add(this.playerNode);
     this.playerShadow = this.makeContactShadow();
     this.dynamic.add(this.playerShadow);
   }
 
-  makeCharacterTextures(frames, spriteSrc) {
-    const textures = {};
-    const canvases = {};
-    for (const [name, frame] of Object.entries(frames)) {
-      const canvas = document.createElement('canvas');
-      canvas.width = frame.w;
-      canvas.height = frame.h;
-      canvases[name] = canvas;
-      const texture = new this.THREE.CanvasTexture(canvas);
-      texture.colorSpace = this.THREE.SRGBColorSpace;
-      texture.generateMipmaps = false;
-      texture.minFilter = this.THREE.LinearFilter;
-      texture.magFilter = this.THREE.LinearFilter;
-      textures[name] = texture;
+  loadPlayerSprites() {
+    const T = this.THREE;
+    // Keep a visible player during image decode and if a sprite is unavailable.
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 192;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(2.4, 2.4);
+    drawVectorPlayer(ctx, { x: 26, y: 35, w: 28, grounded: true, vx: 0 }, 0);
+    this.fallbackTexture = new T.CanvasTexture(canvas);
+    this.fallbackTexture.colorSpace = T.SRGBColorSpace;
+    this.animeTextures.push(this.fallbackTexture);
+
+    this.playerTextures = [];
+    this.playerLeftTextures = [];
+    const skin = PLAYER_SHEETS[this.playerCharacter];
+    if (skin) {
+      const sheet = new Image();
+      this.playerSheet = sheet;
+      sheet.decoding = 'async';
+      sheet.onload = () => {
+        const frames = {};
+        for (const [name, frame] of Object.entries(skin.frames)) {
+          const crop = document.createElement('canvas');
+          crop.width = frame.w;
+          crop.height = frame.h;
+          crop.getContext('2d').drawImage(sheet, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h);
+          const texture = new T.CanvasTexture(crop);
+          texture.colorSpace = T.SRGBColorSpace;
+          frames[name] = texture;
+          this.animeTextures.push(texture);
+        }
+        this.sheetTextures = frames;
+      };
+      sheet.src = skin.src;
+      return;
     }
-    const sheet = new Image();
-    sheet.decoding = 'async';
-    sheet.onload = () => {
-      for (const [name, frame] of Object.entries(frames)) {
-        canvases[name].getContext('2d').drawImage(sheet, frame.x, frame.y, frame.w, frame.h, 0, 0, frame.w, frame.h);
-        textures[name].needsUpdate = true;
-      }
+
+    const loader = new T.TextureLoader();
+    const load = src => {
+      const texture = loader.load(src);
+      texture.colorSpace = T.SRGBColorSpace;
+      return texture;
     };
-    sheet.src = spriteSrc;
-    return textures;
+    this.playerIdleTexture = load(DINO.idle);
+    this.playerTextures = DINO.walkRight.map(load);
+    this.playerLeftTextures = DINO.walkLeft.map(load);
+    this.playerJumpTexture = load(DINO.jumpRight);
+    this.playerLeftJumpTexture = load(DINO.jumpLeft);
   }
 
   geometry(name, factory) {
@@ -141,23 +132,19 @@ export class ThreePlayRenderer {
     return this.geometries.get(name);
   }
 
-  material(color, roughness = .72, metalness = .02, emissive = 0x000000) {
-    const key = `${color}:${roughness}:${metalness}:${emissive}`;
+  material(color) {
+    const key = 'toon-' + color;
     if (!this.materials.has(key)) {
       this.materials.set(key, new this.THREE.MeshToonMaterial({
         gradientMap: this.toonRamp,
-        color,
-        emissive,
-        emissiveIntensity: emissive ? .35 : 0
+        color
       }));
     }
     return this.materials.get(key);
   }
 
-  mesh(geometry, material, cast = true, receive = true) {
+  mesh(geometry, material) {
     const mesh = new this.THREE.Mesh(geometry, material);
-    mesh.castShadow = cast;
-    mesh.receiveShadow = receive;
     if (material.isMeshToonMaterial) {
       const outline = new this.THREE.Mesh(geometry, this.outlineMaterial);
       outline.scale.setScalar(1.035);
@@ -166,10 +153,10 @@ export class ThreePlayRenderer {
     return mesh;
   }
 
-  box(w, h, d, color, roughness = .72, metalness = .02) {
+  box(w, h, d, color) {
     const m = this.mesh(
       this.geometry('box', () => new this.THREE.BoxGeometry(1, 1, 1)),
-      this.material(color, roughness, metalness)
+      this.material(color)
     );
     m.scale.set(w, h, d);
     return m;
@@ -194,16 +181,6 @@ export class ThreePlayRenderer {
     return m;
   }
 
-  cone(radius, height, color, segments = 12) {
-    const key = `cone-${segments}`;
-    const m = this.mesh(
-      this.geometry(key, () => new this.THREE.ConeGeometry(.5, 1, segments)),
-      this.material(color)
-    );
-    m.scale.set(radius * 2, height, radius * 2);
-    return m;
-  }
-
   torus(radius, tube, color) {
     const key = `torus-${radius}-${tube}`;
     return this.mesh(
@@ -221,9 +198,7 @@ export class ThreePlayRenderer {
     });
     const shadow = this.mesh(
       this.geometry('contact-shadow', () => new this.THREE.CircleGeometry(.42, 24)),
-      material,
-      false,
-      false
+      material
     );
     shadow.scale.set(1.05, .3, 1);
     shadow.renderOrder = 3;
@@ -231,150 +206,14 @@ export class ThreePlayRenderer {
     return shadow;
   }
 
-  block(base, top = null) {
-    const g = new this.THREE.Group();
-    g.add(this.box(.98, .98, .8, base));
-    if (top) {
-      const cap = this.box(.94, .08, .84, top);
-      cap.position.y = .46;
-      g.add(cap);
-    }
-    return g;
-  }
-
   makePart(type, props = null) {
+    if (type === 'ground' || type === 'block' || type === 'platform') return makeTerrain(this, type);
+    if (type === 'coin') return makeCoin(this);
+    if (type === 'juracore') return makeJuracore(this);
+    const part = makeStagePart(this, type, props);
+    if (part) return part;
     const T = this.THREE;
     const g = new T.Group();
-    const color = PARTS[type]?.[2] ?? '#ffffff';
-
-    if (type === 'ground') return makeGrassBlock(this);
-    if (type === 'block') return this.block('#eda85c', '#ffd28a');
-    if (type === 'switchBlock') return this.block('#d86f69', '#ffd1cd');
-    if (type === 'pressureBlock') return this.block('#5e9fb0', '#c9e8ee');
-    if (type === 'timerBlock') return this.block('#c68b55', '#f4dec0');
-
-    if (type === 'breakable') {
-      g.add(this.box(.98, .98, .8, '#d99a67'));
-      const slashA = this.box(.06, .78, .04, '#8a5d42');
-      slashA.position.z = .42;
-      slashA.rotation.z = .62;
-      const slashB = slashA.clone();
-      slashB.rotation.z = -.62;
-      g.add(slashA, slashB);
-      return g;
-    }
-
-    if (type === 'platform' || type === 'movingPlatform') {
-      const slab = this.box(.98, .22, .76, type === 'movingPlatform' ? '#d8934d' : '#77bc58');
-      slab.position.y = .38;
-      g.add(slab);
-      const shine = this.box(.76, .035, .79, '#d7f498');
-      shine.position.y = .505;
-      g.add(shine);
-      if (type === 'movingPlatform') {
-        const rail = this.box(.45, .06, .79, '#315f69');
-        rail.position.set(0, .28, 0);
-        if (props?.axis === 'y') rail.rotation.z = Math.PI / 2;
-        g.add(rail);
-      }
-      return g;
-    }
-
-    if (type === 'crate') {
-      g.add(this.box(.82, .82, .82, '#b9875f'));
-      const frameA = this.box(.08, .72, .87, '#74543d');
-      frameA.rotation.z = .76;
-      const frameB = frameA.clone();
-      frameB.rotation.z = -.76;
-      g.add(frameA, frameB);
-      return g;
-    }
-
-    if (type === 'plate') {
-      const plate = this.box(.86, .13, .72, '#91abb1');
-      plate.position.y = -.36;
-      g.add(plate);
-      g.userData.button = plate;
-      return g;
-    }
-
-    if (type === 'cannon') {
-      const base = this.sphere(.5, .5, .58, '#596a72');
-      base.position.y = -.12;
-      g.add(base);
-      const barrel = this.cylinder(.19, .62, '#394b53');
-      barrel.rotation.z = Math.PI / 2;
-      barrel.position.set(.25, .04, 0);
-      g.add(barrel);
-      const foot = this.box(.58, .12, .65, '#8a9aa0');
-      foot.position.y = -.42;
-      g.add(foot);
-      if (props?.direction === 'left') g.rotation.y = Math.PI;
-      return g;
-    }
-
-    if (type === 'spring') {
-      const base = this.box(.78, .17, .68, '#f08f52');
-      base.position.y = -.35;
-      const top = this.box(.7, .11, .66, '#ffd07a');
-      top.position.y = .12;
-      const coilGeometry = this.geometry('cartoon-spring', () => {
-        const points = [];
-        for (let i = 0; i <= 64; i++) {
-          const t = i / 64;
-          const angle = t * Math.PI * 6;
-          points.push(new T.Vector3(Math.cos(angle) * .2, -.25 + t * .32, Math.sin(angle) * .13));
-        }
-        return new T.TubeGeometry(new T.CatmullRomCurve3(points), 64, .035, 6, false);
-      });
-      const coil = this.mesh(coilGeometry, this.material('#65506b'));
-      g.add(base, top, coil);
-      return g;
-    }
-
-    if (type === 'coin') {
-      const coin = this.cylinder(.27, .08, '#ffd572', 20);
-      coin.rotation.x = Math.PI / 2;
-      g.add(coin);
-      g.userData.spin = true;
-      return g;
-    }
-
-    if (type === 'key') {
-      const ring = this.torus(.19, .055, '#f1c35b');
-      ring.position.set(-.12, .12, 0);
-      const shaft = this.box(.48, .075, .09, '#b8892d');
-      shaft.position.set(.17, -.12, 0);
-      shaft.rotation.z = -.55;
-      const tooth = this.box(.16, .08, .1, '#b8892d');
-      tooth.position.set(.36, -.28, 0);
-      g.add(ring, shaft, tooth);
-      return g;
-    }
-
-    if (type === 'door' || type === 'enemyDoor') {
-      const door = this.box(.68, .96, .48, type === 'enemyDoor' ? '#765f8f' : '#8c6c58');
-      g.add(door);
-      const inset = this.box(.48, .68, .025, type === 'enemyDoor' ? '#4c3e61' : '#6c5142');
-      inset.position.z = .255;
-      g.add(inset);
-      if (type === 'door') {
-        const knob = this.sphere(.07, .07, .07, '#f2d9a6');
-        knob.position.set(.19, 0, .29);
-        g.add(knob);
-      }
-      return g;
-    }
-
-    if (type === 'switch' || type === 'timerSwitch') {
-      const base = this.box(.82, .22, .7, type === 'timerSwitch' ? '#d79c58' : '#ef8a68');
-      base.position.y = -.3;
-      const button = this.sphere(.34, .22, .34, '#fff7df');
-      button.position.y = -.08;
-      g.add(base, button);
-      g.userData.button = button;
-      return g;
-    }
 
     if (type === 'warp') {
       const outer = this.torus(.38, .07, '#7994db');
@@ -384,204 +223,19 @@ export class ThreePlayRenderer {
       return g;
     }
 
-    if (type === 'spike') {
-      for (let i = 0; i < 3; i++) {
-        const spike = this.cone(.14, .75, '#e98283', 10);
-        spike.position.set(-.3 + i * .3, -.08, 0);
-        g.add(spike);
-      }
+    if (['spike', 'key', 'checkpoint', 'goal', 'start'].includes(type)) {
+      const plane = this.geometry('tile-face', () => new T.PlaneGeometry(1, 1));
+      const sprite = new T.Mesh(plane, tileMaterial(this, type));
+      const size = type === 'goal' ? 1.55 : type === 'checkpoint' ? 1.18 : 1;
+      sprite.scale.set(size, size, 1);
+      sprite.position.y = (size - 1) / 2;
+      g.add(sprite);
+      if (type === 'checkpoint') g.userData.flag = sprite;
       return g;
     }
 
-    if (type === 'checkpoint' || type === 'goal') {
-      const pole = this.cylinder(.035, .9, type === 'goal' ? '#d2aa4b' : '#4d8296', 8);
-      pole.position.set(-.27, 0, 0);
-      const flag = this.box(.48, .28, .055, type === 'goal' ? '#f4d67a' : '#6fb8d7');
-      flag.position.set(.01, .26, 0);
-      g.add(pole, flag);
-      g.userData.flag = flag;
-      return g;
-    }
-
-    if (type === 'start') {
-      const pole = this.cylinder(.035, .9, '#4d8e82', 8);
-      pole.position.set(-.27, 0, 0);
-      const flag = this.box(.44, .25, .055, '#77cfbf');
-      flag.position.set(0, .26, 0);
-      g.add(pole, flag);
-      return g;
-    }
-
-    g.add(this.box(.78, .78, .58, color));
+    g.add(this.box(.78, .78, .58, PARTS[type]?.[2] ?? '#ffffff'));
     return g;
-  }
-
-  makeDinosaur(bodyColor, accentColor, scale = 1) {
-    const T = this.THREE;
-    const g = new T.Group();
-    g.userData.baseScale = scale;
-
-    const tail = this.cone(.22, .78, accentColor, 14);
-    tail.rotation.z = Math.PI / 2;
-    tail.position.set(-.58, -.01, 0);
-    g.add(tail);
-
-    const body = this.sphere(.78, .52, .56, bodyColor);
-    body.position.set(-.08, -.01, 0);
-    g.add(body);
-
-    const belly = this.sphere(.42, .34, .42, '#dff2c9');
-    belly.position.set(.11, -.09, .2);
-    g.add(belly);
-
-    const neck = this.sphere(.38, .46, .44, bodyColor);
-    neck.position.set(.2, .18, 0);
-    neck.rotation.z = -.16;
-    g.add(neck);
-
-    const head = this.sphere(.54, .47, .49, bodyColor);
-    head.position.set(.38, .3, 0);
-    g.add(head);
-
-    const snout = this.sphere(.5, .27, .41, bodyColor);
-    snout.position.set(.65, .2, 0);
-    snout.rotation.z = -.04;
-    g.add(snout);
-
-    const lowerJaw = this.sphere(.42, .15, .36, accentColor);
-    lowerJaw.position.set(.65, .105, 0);
-    lowerJaw.rotation.z = -.025;
-    g.add(lowerJaw);
-
-    const brow = this.sphere(.29, .095, .4, accentColor);
-    brow.position.set(.45, .43, 0);
-    brow.rotation.z = -.16;
-    g.add(brow);
-
-    const eye = this.sphere(.082, .1, .06, '#f5d46f');
-    eye.position.set(.5, .35, .255);
-    const pupil = this.sphere(.03, .064, .023, '#273a32');
-    pupil.position.set(.515, .35, .292);
-    const nostril = this.sphere(.03, .024, .017, '#355348');
-    nostril.position.set(.76, .245, .215);
-    g.add(eye, pupil, nostril);
-
-    const mouth = this.sphere(.3, .025, .025, '#355348');
-    mouth.position.set(.68, .137, .21);
-    mouth.rotation.z = -.02;
-    g.add(mouth);
-
-    const makeLeg = (x, z, footX) => {
-      const leg = new T.Group();
-      leg.position.set(x, -.19, z);
-      const thigh = this.sphere(.19, .3, .2, accentColor);
-      thigh.position.set(0, -.075, 0);
-      const foot = this.sphere(.28, .12, .27, accentColor);
-      foot.position.set(footX, -.215, .025);
-      leg.add(thigh, foot);
-      return leg;
-    };
-
-    const leftLeg = makeLeg(-.18, .14, .07);
-    const rightLeg = makeLeg(.13, -.09, .09);
-    g.add(leftLeg, rightLeg);
-
-    const arm = new T.Group();
-    arm.position.set(.31, .01, .255);
-    arm.rotation.z = -.5;
-    const upperArm = this.sphere(.24, .085, .085, accentColor);
-    upperArm.position.x = .08;
-    const hand = this.sphere(.11, .09, .09, accentColor);
-    hand.position.set(.2, -.015, 0);
-    arm.add(upperArm, hand);
-    g.add(arm);
-
-    const ridgeA = this.sphere(.13, .1, .16, accentColor);
-    ridgeA.position.set(-.25, .245, -.03);
-    const ridgeB = this.sphere(.12, .095, .15, accentColor);
-    ridgeB.position.set(-.04, .275, -.035);
-    const ridgeC = this.sphere(.1, .085, .14, accentColor);
-    ridgeC.position.set(.13, .31, -.04);
-    g.add(ridgeA, ridgeB, ridgeC);
-
-    g.userData.leftLeg = leftLeg;
-    g.userData.rightLeg = rightLeg;
-    g.userData.tail = tail;
-    g.userData.neck = neck;
-    g.userData.head = head;
-    g.userData.arm = arm;
-    g.scale.setScalar(scale);
-    return g;
-  }
-
-  wingGeometry(side) {
-    const key = `wing-${side}`;
-    return this.geometry(key, () => {
-      const s = side === 'left' ? -1 : 1;
-      const geo = new this.THREE.BufferGeometry();
-      geo.setAttribute('position', new this.THREE.Float32BufferAttribute([
-        0, 0, 0,
-        s * .95, .38, 0,
-        s * .72, -.17, 0,
-        s * .18, -.08, 0
-      ], 3));
-      geo.setIndex([0, 1, 2, 0, 2, 3]);
-      geo.computeVertexNormals();
-      return geo;
-    });
-  }
-
-  makePteranodon(scale = .92) {
-    const T = this.THREE;
-    const g = new T.Group();
-    g.userData.baseScale = scale;
-
-    const body = this.sphere(.48, .28, .28, '#718fa3');
-    body.position.y = -.03;
-    g.add(body);
-
-    const head = this.sphere(.34, .27, .28, '#9bb4c3');
-    head.position.set(.36, .12, 0);
-    g.add(head);
-
-    const beak = this.cone(.11, .62, '#b9c9d2', 10);
-    beak.rotation.z = -Math.PI / 2;
-    beak.position.set(.68, .09, 0);
-    g.add(beak);
-
-    const crest = this.cone(.13, .42, '#6f8795', 8);
-    crest.rotation.z = Math.PI / 2;
-    crest.position.set(.18, .27, 0);
-    g.add(crest);
-
-    const eye = this.sphere(.055, .065, .04, '#f1d66e');
-    eye.position.set(.44, .18, .17);
-    g.add(eye);
-
-    const wingMat = new T.MeshToonMaterial({
-      color: '#8aa6b8',
-      gradientMap: this.toonRamp,
-      side: T.DoubleSide
-    });
-    const leftWing = new T.Group();
-    const rightWing = new T.Group();
-    const leftMesh = this.mesh(this.wingGeometry('left'), wingMat);
-    const rightMesh = this.mesh(this.wingGeometry('right'), wingMat);
-    leftWing.add(leftMesh);
-    rightWing.add(rightMesh);
-    leftWing.position.set(-.02, .04, 0);
-    rightWing.position.set(.02, .04, 0);
-    g.add(leftWing, rightWing);
-    g.userData.leftWing = leftWing;
-    g.userData.rightWing = rightWing;
-    g.userData.ownedMaterial = wingMat;
-
-    g.scale.setScalar(scale);
-    return g;
-  }
-
-  buildBackdrop() {
-    buildAnimeBackdrop(this);
   }
 
   buildStaticStage() {
@@ -610,6 +264,7 @@ export class ThreePlayRenderer {
 
   hidden(o, key, game) {
     if (!game) return false;
+    if (o.type === 'juracore' && game.collectedJuraCores?.has(key)) return true;
     if (o.type === 'coin' && game.coins.has(key)) return true;
     if (o.type === 'key' && game.collectedKeys.has(key)) return true;
     if (o.type === 'door' && game.openedDoors.has(key)) return true;
@@ -626,14 +281,21 @@ export class ThreePlayRenderer {
       const { o, key, node } = entry;
       node.visible = !this.hidden(o, key, game);
       if (!node.visible) continue;
-      if (node.userData.spin) node.rotation.y = time * 4.2;
+      if (node.userData.juracore) {
+        node.position.y = this.stage.height - o.y - .5 + .045 * Math.sin(time * 3.2 + o.x * .17);
+        updateJuracore(node, time);
+      }
+      if (node.userData.spin) {
+        node.rotation.y = time * 3.2 + o.x * .25;
+        node.position.y = this.stage.height - o.y - .5 + .065 * Math.sin(time * 3 + o.x * .5);
+      }
       if (node.userData.pulse) {
         const pulse = 1 + Math.sin(time * 4.2) * .07;
         node.scale.setScalar(pulse);
       }
       if (o.type === 'checkpoint' && node.userData.flag) {
         const active = game?.checkpoint?.x === o.x && game?.checkpoint?.y === o.y;
-        node.userData.flag.scale.y = active ? 1.25 : 1;
+        node.userData.flag.material = tileMaterial(this, active ? 'reached' : 'checkpoint');
       }
       if (['switch', 'timerSwitch', 'plate'].includes(o.type) && node.userData.button) {
         const active = o.type === 'switch' ? game?.switchOn
@@ -677,39 +339,16 @@ export class ThreePlayRenderer {
     }
   }
 
-  bodyPosition(node, body, z, yOffset = 0) {
+  bodyPosition(node, body, z) {
     node.position.set(
       (body.x + body.w / 2) / TILE,
-      this.stage.height - (body.y + body.h / 2) / TILE + yOffset,
+      this.stage.height - (body.y + body.h / 2) / TILE,
       z
     );
   }
 
   bodyBottom(body) {
     return this.stage.height - (body.y + body.h) / TILE;
-  }
-
-  face(node, vx, fallback = 1) {
-    const dir = vx < 0 ? -1 : vx > 0 ? 1 : fallback;
-    const s = node.userData.baseScale ?? 1;
-    node.scale.set(s * dir, s, s);
-  }
-
-  animateDinosaur(node, time, vx, grounded = true) {
-    const running = grounded && Math.abs(vx) > 1;
-    const stride = running ? Math.sin(time * 12) * .3 : 0;
-    const idle = Math.sin(time * 2.35);
-    const sway = running ? Math.sin(time * 12 + .8) : idle;
-
-    if (node.userData.leftLeg) node.userData.leftLeg.rotation.z = stride;
-    if (node.userData.rightLeg) node.userData.rightLeg.rotation.z = -stride;
-    if (node.userData.tail) node.userData.tail.rotation.z = Math.PI / 2 + sway * (running ? .105 : .045);
-    if (node.userData.neck) node.userData.neck.rotation.z = -.16 - stride * .08 + idle * .012;
-    if (node.userData.head) node.userData.head.rotation.z = running ? Math.sin(time * 12 + Math.PI) * .032 : idle * .012;
-    if (node.userData.arm) node.userData.arm.rotation.z = -.5 - stride * .42 + idle * .018;
-
-    if (grounded) node.position.y += running ? Math.abs(Math.sin(time * 12)) * .018 : idle * .009;
-    node.rotation.z = grounded ? 0 : -.06 * Math.sign(vx || 1);
   }
 
   spawnLandingDust(body, time) {
@@ -723,7 +362,7 @@ export class ThreePlayRenderer {
     const group = new T.Group();
     const geometry = this.geometry('landing-dust', () => new T.SphereGeometry(.5, 8, 6));
     for (const [x, y, s] of [[-.23, .015, .12], [0, .04, .15], [.23, .015, .11]]) {
-      const puff = this.mesh(geometry, material, false, false);
+      const puff = this.mesh(geometry, material);
       puff.position.set(x, y, 0);
       puff.scale.set(s * 1.6, s, s);
       group.add(puff);
@@ -738,7 +377,7 @@ export class ThreePlayRenderer {
     for (let i = this.effects.length - 1; i >= 0; i--) {
       const effect = this.effects[i];
       const age = time - effect.born;
-      if (age >= .38) {
+      if (age < 0 || age >= .38) {
         this.dynamic.remove(effect.node);
         effect.material.dispose();
         this.effects.splice(i, 1);
@@ -767,20 +406,21 @@ export class ThreePlayRenderer {
     const walkTextures = walkingLeft ? this.playerLeftTextures : this.playerTextures;
     const playerFrame = playerRunning ? Math.floor(time * 8) % 2 : 0;
     const characterFrameName = characterFrameNameFor(game.player, time);
-    const sheetFrames = this.playerCharacter === 'momose' ? MOMOSE_FRAMES : this.playerCharacter === 'jo' ? JO_FRAMES : this.playerCharacter === 'toa' ? TOA_FRAMES : null;
-    const sheetTextures = this.characterTextures?.[this.playerCharacter];
-    const playerTexture = sheetTextures ? sheetTextures[characterFrameName]
+    const sheetFrames = this.sheetTextures && PLAYER_SHEETS[this.playerCharacter].frames;
+    const playerTexture = this.sheetTextures ? this.sheetTextures[characterFrameName]
       : !game.player.grounded ? (jumpingLeft ? this.playerLeftJumpTexture : this.playerJumpTexture)
         : playerRunning ? walkTextures[playerFrame] : this.playerIdleTexture;
-    if (this.playerNode.material.map !== playerTexture) {
-      this.playerNode.material.map = playerTexture;
-      this.playerNode.material.needsUpdate = true;
-    }
+    // All player materials already use a map. Swapping it needs no shader recompile.
+    const fallback = this.fallbackTexture && !playerTexture?.image;
+    this.playerNode.material.map = fallback ? this.fallbackTexture : playerTexture;
     if (sheetFrames) {
       const source = sheetFrames[characterFrameName];
       const playerHeight = this.playerCharacter === 'jo' ? 1.76 : 1.72;
       this.playerNode.center.set((source.anchorX ?? source.w / 2) / source.w, 0);
       this.playerNode.scale.set(playerHeight * source.w / source.h, playerHeight, 1);
+    } else if (fallback) {
+      this.playerNode.center.set(.5, .0375);
+      this.playerNode.scale.set(1.55 * playerFacing, 1.55, 1);
     } else {
       // Source PNGs have different transparent margins (all are 1254px square).
       const footY = !game.player.grounded ? (jumpingLeft ? 1156 : 1155)
@@ -817,7 +457,7 @@ export class ThreePlayRenderer {
       animateAnimeEnemy(this, node, enemy, time + i * .125);
     }
 
-    this.ensureCount(this.platformNodes, game.movingPlatforms.length, () => this.makePart('movingPlatform'));
+    this.ensureCount(this.platformNodes, game.movingPlatforms.length, () => this.makePart('movingPlatform', game.movingPlatforms[this.platformNodes.length]));
     for (let i = 0; i < game.movingPlatforms.length; i++) {
       const p = game.movingPlatforms[i];
       const node = this.platformNodes[i];
@@ -865,9 +505,12 @@ export class ThreePlayRenderer {
   }
 
   render(game, cameraPx, cameraYPx, scale, width, height, time) {
+    if (width <= 0 || height <= 0) return;
     this.updateStatic(game, time);
     this.updateDynamic(game, time);
+    updatePowerAura(this, game, time);
     this.updateCamera(cameraPx, cameraYPx, scale, width, height, game?.player);
+    this.updateBackdrop(width, height, cameraPx, cameraYPx, scale);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -889,12 +532,10 @@ export class ThreePlayRenderer {
     }
     for (const texture of this.playerTextures) texture.dispose();
     for (const texture of this.playerLeftTextures) texture.dispose();
-    this.playerJumpTexture.dispose();
-    this.playerLeftJumpTexture.dispose();
-    this.playerIdleTexture.dispose();
-    for (const textures of Object.values(this.characterTextures ?? {})) {
-      for (const texture of Object.values(textures)) texture.dispose();
-    }
+    this.playerJumpTexture?.dispose();
+    this.playerLeftJumpTexture?.dispose();
+    this.playerIdleTexture?.dispose();
+    if (this.playerSheet) this.playerSheet.onload = null;
     for (const material of this.materials.values()) material.dispose();
     for (const geometry of this.geometries.values()) geometry.dispose();
     for (const texture of this.animeTextures) texture.dispose();

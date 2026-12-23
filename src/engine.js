@@ -1,9 +1,29 @@
-import { moveTrike, hitTrike } from './trike-enemy.js?v=20260916-enemy-direction-1';
-import { TILE, clone, validateStage } from './stage.js?v=20260916-enemy-direction-1';
+import { JURACORE_DURATION } from './juracore-runtime.js';
+import { movePlatforms } from './moving-platform-collision.js';
+import { moveTrike, hitTrike, TRIKE_SLIDE_SPEED } from './trike-enemy.js';
+import { TILE, clone, validateStage } from './stage.js';
 
 const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+const pickupBounds = o => ({ x: o.x * TILE + 8, y: o.y * TILE + 8, w: 32, h: 40 });
 const objectKey = o => `${o.x},${o.y}`;
 const prop = (o, name, fallback) => o?.props?.[name] ?? fallback;
+
+const slidingTrikesWillCollide = (a, b, dt) => {
+  if (a.y >= b.y + b.h || a.y + a.h <= b.y) return false;
+  if (overlaps(a, b)) return true;
+
+  const aCenter = a.x + a.w / 2;
+  const bCenter = b.x + b.w / 2;
+  const left = aCenter <= bCenter ? a : b;
+  const right = left === a ? b : a;
+  const leftVx = left.direction * TRIKE_SLIDE_SPEED;
+  const rightVx = right.direction * TRIKE_SLIDE_SPEED;
+  const closingSpeed = leftVx - rightVx;
+  if (closingSpeed <= 0) return false;
+
+  const gap = right.x - (left.x + left.w);
+  return gap <= closingSpeed * dt + 1e-9;
+};
 
 export class GameEngine {
   constructor(stage) {
@@ -57,6 +77,8 @@ export class GameEngine {
         axis: prop(o, 'axis', 'x'),
         distance: prop(o, 'distance', 2),
         speed: prop(o, 'speed', 1.25),
+        motionPhase: this.time * prop(o, 'speed', 1.25),
+        motionDirection: 1,
         props: o.props,
         w: TILE,
         h: 12
@@ -82,12 +104,17 @@ export class GameEngine {
         key: objectKey(o),
         x: o.x * TILE,
         y: o.y * TILE,
+        // Legacy courses predate direction settings and fire right.
+        // Newly placed cannons store their explicit left-facing default.
         direction: prop(o, 'direction', 'right'),
         interval: prop(o, 'interval', 1.65),
         timer: .35 + index * .12
       }));
 
     this.warps = this.stage.objects.filter(o => o.type === 'warp');
+    this.cores = this.stage.objects.filter(o => o.type === 'juracore');
+    this.dynamicBlocks = this.stage.objects.filter(o =>
+      ['switchBlock', 'pressureBlock', 'timerBlock', 'enemyDoor'].includes(o.type));
   }
 
   reset(clearCheckpoint = true) {
@@ -103,6 +130,9 @@ export class GameEngine {
     this.timerGate = 0;
     this.keys = 0;
     this.coins = new Set();
+    this.juracoreTimer = 0;
+    this.collectedJuraCores = new Set();
+    this.juracoreSerial = 0;
     this.collectedKeys = new Set();
     this.openedDoors = new Set();
     this.brokenBlocks = new Set();
@@ -225,7 +255,7 @@ export class GameEngine {
   }
 
   restoreDynamicSolids() {
-    for (const o of this.stage.objects) {
+    for (const o of this.dynamicBlocks) {
       const key = objectKey(o);
       if (this.solids.has(key)) continue;
       const inactiveSwitch = o.type === 'switchBlock' && !this.switchOn;
@@ -243,9 +273,35 @@ export class GameEngine {
     }
   }
 
+  // Restore all timer blocks together when none of them is occupied.
   tickTimer(dt) {
-    if (this.timerGate > 0) this.timerGate = Math.max(0, this.timerGate - dt);
-    if (this.timerGate <= 0) this.restoreDynamicSolids();
+    if (this.timerGate <= 0) {
+      this.restoreDynamicSolids();
+      return;
+    }
+
+    this.timerGate = Math.max(0, this.timerGate - dt);
+    if (this.timerGate > 0) return;
+
+    const timerObjects = this.stage.objects.filter(o => o.type === 'timerBlock');
+    const bodies = [this.player, ...(this.crates ?? []), ...(this.enemies ?? [])].filter(Boolean);
+    const blocked = timerObjects.some(o => {
+      const solid = this.makeSolid(o);
+      return bodies.some(body => overlaps(body, solid));
+    });
+
+    if (blocked) {
+      // Rendering uses timerGate > 0 to hide timer blocks. Keep a tiny positive
+      // value so a visible block can never be non-solid while restoration waits.
+      this.timerGate = Number.EPSILON;
+      return;
+    }
+
+    for (const o of timerObjects) {
+      const solid = this.makeSolid(o);
+      this.solids.set(solid.key, solid);
+    }
+    this.restoreDynamicSolids();
   }
 
   tryPushCrate(crate, dx) {
@@ -264,6 +320,7 @@ export class GameEngine {
   }
 
   move(body, dt, isPlayer = false) {
+    const startX = body.x;
     const dx = body.vx * dt;
     body.x += dx;
     let wall = false;
@@ -325,11 +382,73 @@ export class GameEngine {
       }
     }
 
+    if (isPlayer && this.cannons.length) {
+      wall = this.resolveCannons(body, startX, bottomBefore, dx) || wall;
+    }
     return { wall, bottomBefore };
   }
 
+  // The barrel is solid at the sides and top, but allows jumps from below.
+  resolveCannons(body, startX, bottomBefore, dx) {
+    const startRight = startX + body.w;
+    const startY = bottomBefore - body.h;
+    let wall = false;
+    if (dx) {
+      for (const cannon of this.cannons) {
+        const left = cannon.x;
+        const right = cannon.x + TILE;
+        const top = cannon.y + 13;
+        const bottom = cannon.y + TILE;
+
+        // Side collision only applies when the player was already beside the
+        // visible cannon body. A player descending from above is left alone so
+        // the top-landing logic below can catch them cleanly.
+        const verticalSideOverlap = bottomBefore > top + 1 && startY < bottom - 1;
+        if (!verticalSideOverlap) continue;
+
+        if (dx > 0) {
+          const crossedLeftSide = startRight <= left + 1 && body.x + body.w > left;
+          const startedInside = startRight > left && startX < right;
+          if (crossedLeftSide || (startedInside && body.x + body.w > left)) {
+            body.x = left - body.w;
+            wall = true;
+          }
+        } else {
+          const crossedRightSide = startX >= right - 1 && body.x < right;
+          const startedInside = startRight > left && startX < right;
+          if (crossedRightSide || (startedInside && body.x < right)) {
+            body.x = right;
+            wall = true;
+          }
+        }
+      }
+    }
+
+    if (body.vy < 0) return wall;
+
+    let supportTop = null;
+
+    for (const cannon of this.cannons) {
+      const top = cannon.y + 13;
+      const horizontal = body.x < cannon.x + TILE && body.x + body.w > cannon.x;
+      const crossedTop = bottomBefore <= top + 1 && body.y + body.h >= top;
+      if (!horizontal || !crossedTop || body.y >= top) continue;
+      if (supportTop === null || top < supportTop) supportTop = top;
+    }
+
+    if (supportTop !== null) {
+      body.y = supportTop - body.h;
+      body.vy = 0;
+      body.grounded = true;
+    }
+    return wall;
+  }
+
+  // Resolve from the bottom up so falling crates can support each other.
   moveCrates(dt) {
-    for (const crate of this.crates) {
+    const ordered = [...this.crates].sort((a, b) => (b.y + b.h) - (a.y + a.h));
+
+    for (const crate of ordered) {
       const bottomBefore = crate.y + crate.h;
       crate.vy = Math.min(900, crate.vy + 1800 * dt);
       crate.y += crate.vy * dt;
@@ -347,10 +466,28 @@ export class GameEngine {
         }
       }
 
+      if (!crate.grounded && crate.vy >= 0) {
+        let support = null;
+        for (const other of this.crates) {
+          if (other === crate) continue;
+          const horizontal = crate.x < other.x + other.w && crate.x + crate.w > other.x;
+          const crossedTop = bottomBefore <= other.y + 2 && crate.y + crate.h >= other.y;
+          if (!horizontal || !crossedTop) continue;
+          if (!support || other.y < support.y) support = other;
+        }
+
+        if (support) {
+          crate.y = support.y - crate.h;
+          crate.vy = 0;
+          crate.grounded = true;
+        }
+      }
+
       if (crate.y > this.stage.height * TILE + 100) {
         crate.x = crate.spawnX;
         crate.y = crate.spawnY;
         crate.vy = 0;
+        crate.grounded = false;
       }
     }
   }
@@ -366,28 +503,45 @@ export class GameEngine {
 
   updateMovingPlatforms(dt) {
     this.time += dt;
-    for (const platform of this.movingPlatforms) {
-      platform.prevX = platform.x;
-      platform.prevY = platform.y;
-      const offset = Math.sin(this.time * platform.speed) * TILE * platform.distance;
-      if (platform.axis === 'y') {
-        platform.x = platform.baseX;
-        platform.y = Math.max(0, Math.min(this.stage.height * TILE - platform.h, platform.baseY + offset));
-      } else {
-        platform.y = platform.baseY;
-        platform.x = Math.max(0, Math.min(this.stage.width * TILE - platform.w, platform.baseX + offset));
-      }
-    }
+    movePlatforms(this, dt);
   }
 
+  // Resolve platform movement on its own axis before the player's normal step.
   carryPlayerWithPlatform() {
     const key = this.player.platformKey;
     if (!key) return;
     const platform = this.movingPlatforms.find(p => p.key === key);
     if (!platform) return;
-    this.player.x += platform.x - platform.prevX;
-    this.player.y += platform.y - platform.prevY;
-    this.player.x = Math.max(0, Math.min(this.stage.width * TILE - this.player.w, this.player.x));
+
+    const p = this.player;
+    const dx = platform.x - platform.prevX;
+    const dy = platform.y - platform.prevY;
+    let blocked = false;
+
+    if (dx) {
+      p.x += dx;
+      for (const o of this.nearby(p)) {
+        if (o.type === 'platform' || !overlaps(p, o)) continue;
+        p.x = dx > 0 ? o.x - p.w : o.x + o.w;
+        blocked = true;
+      }
+      p.x = Math.max(0, Math.min(this.stage.width * TILE - p.w, p.x));
+    }
+
+    if (dy) {
+      p.y += dy;
+      for (const o of this.nearby(p)) {
+        if (o.type === 'platform' || !overlaps(p, o)) continue;
+        p.y = dy > 0 ? o.y - p.h : o.y + o.h;
+        p.vy = 0;
+        blocked = true;
+      }
+    }
+
+    if (blocked) {
+      p.platformKey = null;
+      p.grounded = false;
+    }
   }
 
   landOnMovingPlatform(bottomBefore) {
@@ -447,6 +601,7 @@ export class GameEngine {
       if (shot.x > this.stage.width * TILE + TILE || shot.x + shot.w < -TILE) continue;
 
       if (overlaps(shot, this.player)) {
+        if (this.juracoreTimer > 0) continue;
         this.die();
         return true;
       }
@@ -500,6 +655,40 @@ export class GameEngine {
     enemy.y = Math.max(4, Math.min(this.stage.height * TILE - enemy.h - 4, enemy.baseY + bob));
   }
 
+  // Check the swept gap before moving so two sliding trikes defeat each other.
+  resolveSlidingTrikes(dt) {
+    const sliding = this.enemies.filter(e => e.type === 'trikeEnemy' && e.state === 'sliding');
+    const defeated = new Set();
+
+    for (let i = 0; i < sliding.length; i++) {
+      if (defeated.has(sliding[i])) continue;
+      for (let j = i + 1; j < sliding.length; j++) {
+        if (defeated.has(sliding[j])) continue;
+        if (!slidingTrikesWillCollide(sliding[i], sliding[j], dt)) continue;
+        defeated.add(sliding[i]);
+        defeated.add(sliding[j]);
+        break;
+      }
+    }
+
+    if (defeated.size) {
+      this.enemies = this.enemies.filter(e => !defeated.has(e));
+      this.stompSerial++;
+      this.updateEnemyDoors();
+    }
+  }
+
+  collectJuracore() {
+    for (const core of this.cores) {
+      const key = objectKey(core);
+      if (this.collectedJuraCores.has(key)) continue;
+      if (!overlaps(this.player, pickupBounds(core))) continue;
+      this.collectedJuraCores.add(key);
+      this.juracoreTimer = JURACORE_DURATION;
+      this.juracoreSerial++;
+    }
+  }
+
   step(dt, input) {
     if (this.clear) return;
     // Bound relative travel even when a caller supplies a long frame.
@@ -517,6 +706,19 @@ export class GameEngine {
     const p = this.player;
     const jumpHeld = input.jumpHeld ?? input.jump;
 
+    // Check both the starting position and the destination of this step.
+    this.collectJuracore();
+    this.juracoreTimer = Math.max(0, this.juracoreTimer - dt);
+    if (this.juracoreTimer > 0) {
+      const previousCount = this.enemies.length;
+      this.enemies = this.enemies.filter(e => !overlaps(p, e));
+      if (this.enemies.length < previousCount) {
+        this.stompSerial += previousCount - this.enemies.length;
+        this.updateEnemyDoors();
+      }
+      this.projectiles = this.projectiles.filter(shot => !overlaps(p, shot));
+    }
+    this.resolveSlidingTrikes(dt);
     this.warpCooldown = Math.max(0, this.warpCooldown - dt);
     this.tickTimer(dt);
     this.updateMovingPlatforms(dt);
@@ -546,6 +748,7 @@ export class GameEngine {
     const groundedBeforeMove = p.grounded;
     const movement = this.move(p, dt, true);
     this.landOnMovingPlatform(movement.bottomBefore);
+    this.collectJuracore();
     if (p.grounded) {
       if (this.hasGroundContact && !groundedBeforeMove) this.landingSerial++;
       this.hasGroundContact = true;
@@ -591,13 +794,16 @@ export class GameEngine {
     for (const e of [...this.enemies]) {
       if (!overlaps(p, e)) continue;
       const stomp = p.vy >= 0 && movement.bottomBefore <= (e.type === 'trikeEnemy' ? e.prevY : e.y) + 10;
-      if (e.type === 'trikeEnemy') {
+      if (e.type === 'trikeEnemy' && this.juracoreTimer <= 0) {
         if (hitTrike(this, e, stomp)) return this.die();
-      } else if (stomp) {
+      } else if (stomp || this.juracoreTimer > 0) {
         this.enemies.splice(this.enemies.indexOf(e), 1);
-        p.y = e.y - p.h;
-        p.vy = -420;
-        p.grounded = false;
+        if (stomp) {
+          p.y = e.y - p.h;
+          p.vy = -420;
+          p.grounded = false;
+          p.platformKey = null;
+        }
         this.stompSerial++;
         this.updateEnemyDoors();
       } else {
@@ -640,10 +846,9 @@ export class GameEngine {
         continue;
       }
 
-      const b = { x: o.x * TILE + 8, y: o.y * TILE + 8, w: 32, h: 40 };
-      if (!overlaps(p, b)) continue;
+      if (!overlaps(p, pickupBounds(o))) continue;
 
-      if (o.type === 'spike') return this.die();
+      if (o.type === 'spike' && this.juracoreTimer <= 0) return this.die();
       if (o.type === 'coin' && !this.coins.has(key)) {
         this.coins.add(key);
         this.coinSerial++;

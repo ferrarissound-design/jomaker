@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import '../src/engine-fixes.js?v=20260916-cannon-side-collision-1';
-import { TILE, createStage, defaultPropsFor } from '../src/stage.js?v=20260916-enemy-direction-1';
-import { GameEngine } from '../src/engine.js?v=20260916-enemy-direction-1';
+import { StageEditor, TILE, createStage, defaultPropsFor } from '../src/stage.js';
+import { GameEngine } from '../src/engine.js';
 
 test('new cannons default to facing left', () => {
   assert.equal(defaultPropsFor('cannon').direction, 'left');
@@ -80,4 +79,14 @@ test('cannon remains one-way so the player is not blocked from below', () => {
 
   assert.equal(game.player.grounded, false);
   assert.ok(game.player.vy < 0);
+});
+
+test('newly placed cannons face left in play, while legacy ones without settings still fire right', () => {
+  const stage = createStage();
+  stage.objects.push({ type: 'cannon', x: 5, y: 11 });
+  const editor = new StageEditor(stage);
+  editor.place('cannon', 12, 11);
+  const game = new GameEngine(editor.stage);
+  game.updateCannons(1);
+  assert.deepEqual(game.projectiles.map(shot => Math.sign(shot.vx)), [1, -1]);
 });

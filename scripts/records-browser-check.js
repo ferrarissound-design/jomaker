@@ -3,14 +3,14 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright');
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH || undefined});
 try {
   for(const [width,height] of [[390,844],[844,390]]){
     const context=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true});
     const page=await context.newPage(),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    // Deterministic offline 2D fallback: records do not depend on WebGL/CDN.
-    await page.route('https://**',route=>route.abort());
+    // Deterministic offline 2D fallback: records do not depend on WebGL.
+    await page.route('**/vendor/three/**',route=>route.abort());
     await page.goto('http://localhost:5173');
     await page.evaluate(async()=>{
       const {StageStore,createStage}=await import('/src/stage.js');

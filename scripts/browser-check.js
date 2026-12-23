@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const require=createRequire(import.meta.url);
 const { chromium }=require(process.env.PLAYWRIGHT_PATH||'playwright');
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH || undefined});
 await mkdir('artifacts',{recursive:true});
 try {
   for(const [name,width,height] of [['phone',844,390],['tablet',1024,768],['portrait',390,844],['desktop',1440,900]]) {
@@ -12,7 +12,7 @@ try {
     const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.goto('http://localhost:5173');assert.match(await page.locator('meta[name="viewport"]').getAttribute('content'),/user-scalable=no/);await page.locator('#new').click();
     await page.locator('#name').fill(`Test ${name}`);await page.waitForFunction(expected=>JSON.parse(localStorage.getItem('jomaker.draft.v1'))?.data.name===expected,`Test ${name}`);await page.locator('#name').press('Tab');
-    const bounds=await page.locator('canvas').boundingBox();
+    const bounds=await page.locator('.viewport canvas').boundingBox();
     await page.locator('[data-tool="goal"]').click();await page.mouse.move(bounds.x+80,bounds.y+100);await page.mouse.down();await page.mouse.move(bounds.x+240,bounds.y+100,{steps:5});await page.mouse.up();
     assert.ok((await page.evaluate(async()=>{const {StageStore}=await import('/src/stage.js');document.querySelector('#save').click();return new StageStore().list()[0].data.objects.find(o=>o.type==='goal')?.x;}))>3,'goal drag must commit the release position');
     await page.locator('[data-tool="enemy"]').click();await page.mouse.click(bounds.x+220,bounds.y+bounds.height-70);

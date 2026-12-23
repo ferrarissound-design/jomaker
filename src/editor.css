@@ -1,0 +1,525 @@
+.workspace {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: white;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.workspace .viewport {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  flex: 1;
+  touch-action: none;
+  min-height: 0;
+  background: #8fe1ff;
+}
+.viewport > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top)) max(15px, env(safe-area-inset-right)) 10px
+    max(15px, env(safe-area-inset-left));
+  border-bottom: 2px solid var(--ink);
+}
+.toolbar button {
+  font-size: 15px;
+  padding: 8px 12px;
+}
+.toolbar #name {
+  min-width: 40px;
+  max-width: 360px;
+  padding: 8px 12px;
+  flex: 1;
+  margin-right: auto;
+  background: var(--ice);
+  user-select: text;
+  -webkit-user-select: text;
+}
+#save.unsaved {
+  background: #e2f5ff;
+  border-color: #36a8f4;
+  color: #075e9c;
+}
+.editing .viewport > canvas {
+  cursor: crosshair;
+}
+.editing:has([data-tool='pan'][aria-pressed='true']) .viewport canvas {
+  cursor: grab;
+}
+.edit-actions {
+  display: flex;
+  position: absolute;
+  top: 12px;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  gap: 6px;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.edit-actions button {
+  pointer-events: auto;
+  background: white;
+  color: var(--ink);
+  width: 42px;
+  padding: 0;
+  min-height: 42px;
+  box-shadow: 0 2px var(--ink);
+  border: 2px solid var(--ink);
+}
+.edit-actions button span {
+  display: none;
+}
+.hint {
+  margin: 2px auto;
+  color: white;
+  background: #123559ce;
+  font-size: 14px;
+  padding: 7px 14px;
+  border-radius: 20px;
+  text-align: center;
+}
+.overview {
+  padding: 4px max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: white;
+  border-block: 1px solid #c1d8e6;
+}
+.overview button {
+  padding: 3px;
+  width: 34px;
+  min-height: 34px;
+  border: none;
+}
+.overview .i-flag {
+  color: #088c6a;
+  fill: #58d7ba;
+}
+#to-goal .icon {
+  color: #c93039;
+  fill: #ff7b65;
+}
+.track {
+  flex: 1;
+  position: relative;
+  height: 30px;
+  border-radius: 5px;
+  background: #edf6fc;
+  overflow: hidden;
+}
+.track canvas,
+.track input,
+.track .window {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.track input {
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  touch-action: none;
+}
+.window {
+  background: #0d90fd26;
+  border: 2px solid #077ee1;
+  border-radius: 5px;
+}
+.track:focus-within {
+  outline: 2px solid var(--blue);
+}
+#position {
+  font-size: 13px;
+  color: #456384;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.dock {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  padding: 8px max(12px, env(safe-area-inset-right)) max(9px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+  gap: 9px 12px;
+}
+.groups,
+.tools,
+.palette {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+}
+.groups,
+.palette {
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #acc6d8 transparent;
+}
+.groups {
+  grid-column: 1/-1;
+  scrollbar-width: none;
+}
+.groups button {
+  border: none;
+  border-radius: 50px;
+  min-height: 34px;
+  font-size: 14px;
+  padding: 6px 14px;
+}
+.groups button[aria-pressed='true'] {
+  background: var(--ink);
+  color: white;
+}
+.groups #reset {
+  margin-left: auto;
+}
+.tools {
+  border-right: 2px solid var(--edge);
+  padding-right: 12px;
+}
+.tools button,
+.palette button {
+  position: relative;
+  padding: 5px 4px;
+  flex-direction: column;
+  min-width: 74px;
+  flex-shrink: 0;
+  gap: 4px;
+  font-size: 12px;
+  height: 76px;
+  justify-content: space-between;
+  background: #f7fbff;
+}
+.tools button {
+  padding-top: 12px;
+  background: var(--ice);
+}
+.tools .icon {
+  width: 28px;
+  height: 28px;
+}
+.palette canvas {
+  width: 42px;
+  height: 42px;
+}
+.dock button[aria-pressed='true'][data-tool] {
+  background: #fff3b0;
+  border-color: var(--ink);
+  box-shadow: inset 0 -4px #ffcb06;
+}
+.fields {
+  display: grid;
+  gap: 15px;
+}
+.fields label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+}
+.fields input,
+.fields select {
+  width: 130px;
+}
+#background {
+  margin: 0;
+  padding: 0;
+  border: none;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+#background legend {
+  margin-bottom: 8px;
+}
+#background label {
+  position: relative;
+  width: 33%;
+  cursor: pointer;
+  display: block;
+}
+#background input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  margin: 0;
+}
+#background span {
+  display: block;
+  border: 2px solid var(--edge);
+  padding: 4px 4px 6px;
+  border-radius: 12px;
+  text-align: center;
+  font-size: 13px;
+}
+#background img {
+  width: 100%;
+  aspect-ratio: 1.65;
+  object-fit: cover;
+  border-radius: 7px;
+  margin-bottom: 4px;
+}
+#background input:checked + span {
+  border-color: var(--blue);
+  color: #0869b9;
+  background: #def3ff;
+}
+#background input:focus-visible + span {
+  outline: 2px solid var(--ink);
+}
+@media (max-width: 1040px) {
+  .toolbar {
+    gap: 6px;
+  }
+  .toolbar #world span,
+  .toolbar #share span,
+  .toolbar #back span {
+    display: none;
+  }
+  .toolbar #character b {
+    display: none;
+  }
+  .tools button,
+  .palette button {
+    min-width: 64px;
+    font-size: 11px;
+    height: 69px;
+  }
+  .tools button {
+    padding-top: 9px;
+  }
+  .dock {
+    gap: 7px;
+  }
+  .tools {
+    padding-right: 7px;
+  }
+  .palette canvas {
+    width: 37px;
+    height: 37px;
+  }
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  .editing .toolbar {
+    display: grid;
+    grid-template-columns: repeat(3, auto) 1fr auto auto;
+    padding: calc(7px + env(safe-area-inset-top)) 8px 9px;
+  }
+  .toolbar #name {
+    grid-column: 2/-2;
+    width: 100%;
+    max-width: none;
+    height: 40px;
+  }
+  .toolbar #character {
+    grid-area: 1/6;
+    padding: 2px 6px;
+    justify-self: end;
+  }
+  .toolbar #character span {
+    width: 30px;
+    height: 30px;
+  }
+  .toolbar button,
+  .edit-actions button {
+    min-height: 38px;
+    padding: 6px 9px;
+  }
+  .toolbar #save {
+    grid-column: 5;
+  }
+  .toolbar #sound {
+    width: 39px;
+  }
+  .toolbar #back {
+    grid-row: 1;
+  }
+  .dock {
+    grid-template-columns: 1fr;
+    padding: 6px 8px max(5px, env(safe-area-inset-bottom));
+  }
+  .tools {
+    border: none;
+    padding: 0;
+  }
+  .tools button {
+    height: 36px;
+    min-height: 36px;
+    flex: 1;
+    flex-direction: row;
+    font-size: 13px;
+    align-items: center;
+    padding: 0 4px;
+    justify-content: center;
+  }
+  .tools .icon {
+    width: 18px;
+    height: 18px;
+  }
+  .groups {
+    gap: 4px;
+  }
+  .groups button {
+    font-size: 12px;
+    padding: 4px 9px;
+    min-height: 32px;
+  }
+  .edit-actions {
+    top: 8px;
+    left: 7px;
+    right: 7px;
+    gap: 5px;
+  }
+  .edit-actions button {
+    width: 37px;
+    min-height: 37px;
+    padding: 0;
+  }
+  .hint {
+    font-size: 12px;
+    padding: 7px 9px;
+  }
+  .overview {
+    gap: 2px;
+    padding: 3px 6px;
+  }
+  #position {
+    font-size: 11px;
+    margin-left: 5px;
+  }
+}
+@media (max-height: 540px), (max-width: 720px) and (orientation: landscape) {
+  .workspace .toolbar {
+    gap: 5px;
+    padding: calc(4px + env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 5px
+      max(8px, env(safe-area-inset-left));
+  }
+  .toolbar button,
+  .toolbar #name {
+    min-height: 34px;
+    height: 34px;
+    padding: 4px 8px;
+    font-size: 14px;
+    border-radius: 11px;
+  }
+  .toolbar #name {
+    font-size: 16px;
+    width: 10vw;
+  }
+  .toolbar #character span {
+    width: 26px;
+    height: 26px;
+  }
+  .toolbar #sound {
+    width: 34px;
+  }
+  .edit-actions {
+    top: 6px;
+  }
+  .edit-actions button {
+    min-height: 32px;
+    width: 34px;
+    border-radius: 9px;
+  }
+  .hint {
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+  .overview {
+    padding-block: 1px;
+  }
+  .track {
+    height: 22px;
+  }
+  .overview button {
+    min-height: 27px;
+  }
+  .dock {
+    padding-top: 2px;
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+    gap: 3px 6px;
+  }
+  .tools,
+  .palette,
+  .groups {
+    gap: 4px;
+  }
+  .tools button,
+  .palette button {
+    height: 54px;
+    min-width: 58px;
+    padding: 2px;
+    gap: 1px;
+    border-radius: 10px;
+    font-size: 10px;
+  }
+  .tools button {
+    padding-top: 6px;
+  }
+  .tools .icon {
+    width: 24px;
+    height: 24px;
+  }
+  .palette canvas {
+    width: 30px;
+    height: 30px;
+  }
+  .groups button {
+    font-size: 12px;
+    padding: 3px 12px;
+    min-height: 26px;
+  }
+  @media (max-width: 660px) {
+    .toolbar button:not(#character) span {
+      display: none;
+    }
+  }
+}
+@media (max-width: 440px) {
+  .groups #reset span {
+    display: none;
+  }
+  .groups button {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 370px) and (orientation: portrait) {
+  .editing .toolbar {
+    gap: 4px;
+  }
+  .editing .toolbar button {
+    padding: 4px 7px;
+    gap: 4px;
+    font-size: 14px;
+  }
+  .tools button {
+    font-size: 12px;
+    gap: 2px;
+  }
+  .groups {
+    gap: 2px;
+  }
+  .groups button {
+    padding-inline: 5px;
+  }
+}

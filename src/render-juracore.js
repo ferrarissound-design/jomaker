@@ -1,7 +1,4 @@
-import { render as baseRender } from './render.js?v=20260917-juracore-base-1';
-export { drawPart, drawPlayer } from './render.js?v=20260917-juracore-base-1';
-import { TILE } from './stage.js?v=20260916-enemy-direction-1';
-import { JURACORE_WARNING } from './juracore-runtime.js?v=20260917-juracore-1';
+import { JURACORE_WARNING } from './juracore-runtime.js';
 
 function star(ctx, x, y, outer, inner, points = 4) {
   ctx.beginPath();
@@ -15,7 +12,7 @@ function star(ctx, x, y, outer, inner, points = 4) {
   ctx.closePath();
 }
 
-function drawJuracore(ctx, x, y, time) {
+export function drawJuracore(ctx, x, y, time) {
   const bob = Math.sin(time * 3.2) * 3;
   const pulse = 1 + Math.sin(time * 5.4) * .055;
   const cx = x + 24;
@@ -90,7 +87,7 @@ function drawJuracore(ctx, x, y, time) {
   ctx.restore();
 }
 
-function drawPoweredPlayerEffect(ctx, game, time) {
+export function drawPoweredPlayerEffect(ctx, game, time) {
   if (!(game?.juracoreTimer > 0)) return;
   const p = game.player;
   const warning = game.juracoreTimer <= JURACORE_WARNING;
@@ -134,24 +131,5 @@ function drawPoweredPlayerEffect(ctx, game, time) {
     ctx.lineTo(cx + 7, p.y + p.h - 1);
     ctx.stroke();
   }
-  ctx.restore();
-}
-
-export function render(ctx, w, h, stage, camera, scale, editing, game, time, selected, cameraY = 0) {
-  baseRender(ctx, w, h, stage, camera, scale, editing, game, time, selected, cameraY);
-
-  ctx.save();
-  ctx.scale(scale, scale);
-  ctx.translate(-camera, -cameraY);
-
-  for (const o of stage.objects) {
-    if (o.type !== 'juracore') continue;
-    const key = `${o.x},${o.y}`;
-    if (game?.collectedJuraCores?.has(key)) continue;
-    if (o.x * TILE < camera - TILE || o.x * TILE > camera + w / scale + TILE) continue;
-    drawJuracore(ctx, o.x * TILE, o.y * TILE, time);
-  }
-
-  drawPoweredPlayerEffect(ctx, game, time);
   ctx.restore();
 }

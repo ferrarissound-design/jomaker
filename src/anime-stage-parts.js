@@ -1,8 +1,4 @@
-import { ThreePlayRenderer } from './render3d.js?v=20260916-enemy-direction-1';
-
-// Adventure-anime stage skin for the 2.5D play renderer.
-// Keep the already-stylized grass, collectibles, hazards, enemies and portals intact.
-const originalMakePart = ThreePlayRenderer.prototype.makePart;
+import { makeMovingPlatform } from './moving-platform-polish.js';
 
 const addFaceBand = (view, group, color, y = .2, h = .08, z = .42) => {
   const band = view.box(.72, h, .035, color);
@@ -43,99 +39,6 @@ const makeCrackedBlock = view => {
   crack(-.13, .10, .72, .38);
   crack(.05, -.08, -.62, .33);
   crack(.20, .15, .88, .25);
-  return group;
-};
-
-const makePlatform = (view, moving = false, props = null) => {
-  const T = view.THREE;
-  const group = new T.Group();
-
-  if (!moving) {
-    const shadow = view.box(.94, .15, .58, '#285f43');
-    shadow.position.set(0, .255, -.015);
-    group.add(shadow);
-
-    const body = view.box(.98, .19, .64, '#4f9148');
-    body.position.y = .34;
-    group.add(body);
-
-    const face = view.box(.88, .075, .035, '#69b951');
-    face.position.set(0, .345, .342);
-    group.add(face);
-
-    const cap = view.box(1.02, .095, .69, '#a9dc55');
-    cap.position.y = .485;
-    group.add(cap);
-
-    const highlight = view.box(.72, .028, .03, '#d9f27b');
-    highlight.position.set(-.055, .523, .365);
-    group.add(highlight);
-
-    const blade = (x, angle, h) => {
-      const leaf = view.box(.055, h, .045, '#79bd49');
-      leaf.position.set(x, .565, .24);
-      leaf.rotation.z = angle;
-      group.add(leaf);
-    };
-    blade(-.33, -.32, .17);
-    blade(-.24, .23, .13);
-    blade(.33, .28, .15);
-    return group;
-  }
-
-  // Moving platforms share the grassland palette with normal ledges, while a
-  // bright mechanical band and bold chevrons make their motion readable at a glance.
-  const shadow = view.box(.96, .16, .59, '#214f4b');
-  shadow.position.set(0, .25, -.02);
-  group.add(shadow);
-
-  const body = view.box(.99, .20, .65, '#3f806f');
-  body.position.y = .34;
-  group.add(body);
-
-  const lowerLip = view.box(.88, .055, .035, '#2d655d');
-  lowerLip.position.set(0, .285, .345);
-  group.add(lowerLip);
-
-  const cap = view.box(1.04, .10, .70, '#a9dc55');
-  cap.position.y = .49;
-  group.add(cap);
-
-  const grassHighlight = view.box(.74, .028, .03, '#dff58b');
-  grassHighlight.position.set(-.045, .53, .37);
-  group.add(grassHighlight);
-
-  const motionBand = view.box(.72, .105, .045, '#ffd36f');
-  motionBand.position.set(0, .36, .365);
-  group.add(motionBand);
-
-  const motionBandInner = view.box(.62, .052, .047, '#fff1ac');
-  motionBandInner.position.set(0, .372, .39);
-  group.add(motionBandInner);
-
-  const arrowGroup = new T.Group();
-  const makeChevron = (x, dir) => {
-    const upper = view.box(.16, .038, .05, '#173b47');
-    upper.position.set(x, .02, 0);
-    upper.rotation.z = dir * .62;
-    const lower = view.box(.16, .038, .05, '#173b47');
-    lower.position.set(x, -.055, 0);
-    lower.rotation.z = -dir * .62;
-    arrowGroup.add(upper, lower);
-  };
-  makeChevron(-.19, -1);
-  makeChevron(.19, 1);
-  arrowGroup.position.set(0, .37, .42);
-  if (props?.axis === 'y') arrowGroup.rotation.z = Math.PI / 2;
-  group.add(arrowGroup);
-
-  // Small end-caps keep the platform looking illustrated rather than like a drawer.
-  for (const x of [-.43, .43]) {
-    const rivet = view.sphere(.045, .045, .035, '#fff3c4');
-    rivet.position.set(x, .36, .405);
-    group.add(rivet);
-  }
-
   return group;
 };
 
@@ -272,24 +175,19 @@ const makeAnimeSwitch = (view, timed = false) => {
   return group;
 };
 
-ThreePlayRenderer.prototype.makePart = function makeAnimeStagePart(type, props = null) {
-  if (type === 'block') return makeAdventureBlock(this, '#e29d57', '#ffd07b', '#b76a43');
-  if (type === 'switchBlock') return makeAdventureBlock(this, '#d86f69', '#ffaaa3', '#934c51');
-  if (type === 'pressureBlock') return makeAdventureBlock(this, '#65a9b9', '#a8e3e8', '#477783');
-  if (type === 'timerBlock') return makeAdventureBlock(this, '#c68b55', '#f5c985', '#8c5c3e');
-  if (type === 'breakable') return makeCrackedBlock(this);
-  if (type === 'platform') return makePlatform(this, false, props);
-  if (type === 'movingPlatform') return makePlatform(this, true, props);
-  if (type === 'crate') return makeAnimeCrate(this);
-  if (type === 'plate') return makePressurePlate(this);
-  if (type === 'cannon') return makeCartoonCannon(this, props);
-  if (type === 'spring') return makeAnimeSpring(this);
-  if (type === 'door') return makeAnimeDoor(this, false);
-  if (type === 'enemyDoor') return makeAnimeDoor(this, true);
-  if (type === 'switch') return makeAnimeSwitch(this, false);
-  if (type === 'timerSwitch') return makeAnimeSwitch(this, true);
-
-  // ground already uses the dedicated anime grass renderer. Coins, keys, spikes,
-  // warps, checkpoints, goals and enemies also keep their existing stylized art.
-  return originalMakePart.call(this, type, props);
-};
+export function makeStagePart(view, type, props) {
+  if (type === 'switchBlock') return makeAdventureBlock(view, '#d86f69', '#ffaaa3', '#934c51');
+  if (type === 'pressureBlock') return makeAdventureBlock(view, '#65a9b9', '#a8e3e8', '#477783');
+  if (type === 'timerBlock') return makeAdventureBlock(view, '#c68b55', '#f5c985', '#8c5c3e');
+  if (type === 'breakable') return makeCrackedBlock(view);
+  if (type === 'movingPlatform') return makeMovingPlatform(view, props);
+  if (type === 'crate') return makeAnimeCrate(view);
+  if (type === 'plate') return makePressurePlate(view);
+  if (type === 'cannon') return makeCartoonCannon(view, props);
+  if (type === 'spring') return makeAnimeSpring(view);
+  if (type === 'door') return makeAnimeDoor(view, false);
+  if (type === 'enemyDoor') return makeAnimeDoor(view, true);
+  if (type === 'switch') return makeAnimeSwitch(view, false);
+  if (type === 'timerSwitch') return makeAnimeSwitch(view, true);
+  return null;
+}

@@ -1,4 +1,4 @@
-import { TILE } from './stage.js?v=20260916-enemy-direction-1';
+import { TILE } from './stage.js';
 
 export const ENEMY_VISUAL_WIDTH_TILES = Object.freeze({
   enemy: 1.35,
@@ -6,7 +6,7 @@ export const ENEMY_VISUAL_WIDTH_TILES = Object.freeze({
   trikeEnemy: 1.35
 });
 
-const SMALL_CARNIVORE_SHEET_SRC = new URL('../9475BE2E-4E23-4213-89A7-5AB11EF76B44.png', import.meta.url).href;
+const SMALL_CARNIVORE_SHEET_SRC = new URL('./assets/sprites/9475BE2E-4E23-4213-89A7-5AB11EF76B44.webp', import.meta.url).href;
 const SMALL_CARNIVORE_COLUMNS = 4;
 const SMALL_CARNIVORE_ROWS = 2;
 const NORMALIZED_FRAME_WIDTH = 480;

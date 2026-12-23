@@ -1,10 +1,9 @@
-import '../src/engine-fixes.js?v=20260917-trike-mutual-defeat-1';
-import { JURACORE_DURATION } from '../src/juracore-runtime.js?v=20260917-juracore-1';
+import { JURACORE_DURATION } from '../src/juracore-runtime.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TILE, PARTS, StageEditor, createStage } from '../src/stage.js?v=20260916-enemy-direction-1';
-import { GameEngine } from '../src/engine.js?v=20260916-enemy-direction-1';
-import { encodeStage, decodeStage } from '../src/share.js?v=20260916-enemy-direction-1';
+import { TILE, PARTS, StageEditor, createStage } from '../src/stage.js';
+import { GameEngine } from '../src/engine.js';
+import { encodeStage, decodeStage } from '../src/share.js';
 
 const idle = { left: false, right: false, jump: false };
 
@@ -95,4 +94,43 @@ test('Juracore power expires normally', () => {
   assert.ok(game.juracoreTimer > 0);
   game.step(1 / 120, idle);
   assert.equal(game.juracoreTimer, 0);
+});
+
+test('running into a core and a shot in the same step grants immediate protection', () => {
+  const game = new GameEngine(stageWithCore());
+  const edge = 3 * TILE + 8;
+  game.player.x = edge - game.player.w - 1;
+  game.projectiles.push({ x: edge, y: game.player.y, w: 15, h: 11, vx: 0 });
+  game.step(1 / 120, { ...idle, right: true });
+  assert.equal(game.deaths, 0);
+  assert.equal(game.juracoreSerial, 1);
+  assert.equal(game.projectiles.length, 0);
+});
+
+test('a powered player crossing a spike can still pick up a nearby coin', () => {
+  const game = new GameEngine(stageWithCore([
+    { type: 'spike', x: 4, y: 11 },
+    { type: 'coin', x: 5, y: 11 }
+  ]));
+  placePlayerOn(game, 3, 11);
+  game.step(1 / 120, idle);
+  game.player.x = 5 * TILE - game.player.w / 2;
+  game.step(1 / 120, idle);
+  assert.equal(game.deaths, 0);
+  assert.equal(game.coins.size, 1);
+});
+
+test('a clear freezes remaining power, and retry resets it', () => {
+  const game = new GameEngine(stageWithCore());
+  placePlayerOn(game, 3, 11);
+  game.step(1 / 120, idle);
+  placePlayerOn(game, 24, 11);
+  game.step(1 / 120, idle);
+  assert.equal(game.clear, true);
+  const timeLeft = game.juracoreTimer;
+  game.step(1 / 120, idle);
+  assert.equal(game.juracoreTimer, timeLeft);
+  game.reset();
+  assert.equal(game.juracoreTimer, 0);
+  assert.equal(game.collectedJuraCores.size, 0);
 });

@@ -1,11 +1,11 @@
-import { TILE } from './stage.js?v=20260916-enemy-direction-1';
+import { TILE } from './stage.js';
 import {
   ENEMY_VISUAL_WIDTH_TILES as BASE_ENEMY_VISUAL_WIDTH_TILES,
   paintAnimeEnemy,
   drawAnimeEnemy as drawBaseAnimeEnemy,
   makeAnimeEnemy as makeBaseAnimeEnemy,
   animateAnimeEnemy as animateBaseAnimeEnemy
-} from './anime-enemies-clean.js?base=20260916-ptero-sprite-1';
+} from './anime-enemies-clean.js';
 
 export const ENEMY_VISUAL_WIDTH_TILES = Object.freeze({
   ...BASE_ENEMY_VISUAL_WIDTH_TILES,
@@ -13,8 +13,8 @@ export const ENEMY_VISUAL_WIDTH_TILES = Object.freeze({
 });
 export { paintAnimeEnemy };
 
-const PTERO_SHEET_SRC = new URL('../F0D64240-49E9-48B3-9979-9D88F4723153.png', import.meta.url).href;
-const TRIKE_SHEET_SRC = new URL('../BC07A5D9-DDD7-47C3-B5A6-285DC80486B7.png', import.meta.url).href;
+const PTERO_SHEET_SRC = new URL('./assets/sprites/F0D64240-49E9-48B3-9979-9D88F4723153.webp', import.meta.url).href;
+const TRIKE_SHEET_SRC = new URL('./assets/sprites/BC07A5D9-DDD7-47C3-B5A6-285DC80486B7.webp', import.meta.url).href;
 const COLUMNS = 4;
 const ROWS = 2;
 const FRAME_WIDTH = 480;
