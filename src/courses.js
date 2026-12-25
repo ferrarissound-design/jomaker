@@ -4,7 +4,8 @@ const tiles = {
   '#': 'ground', X: 'block', '-': 'platform', '=': 'movingPlatform',
   '*': 'coin', '^': 'spring', V: 'spike', '!': 'checkpoint', F: 'goal',
   K: 'key', D: 'door', T: 'timerSwitch', '+': 'timerBlock', J: 'juracore',
-  P: 'flyingEnemy', E: 'enemy', R: 'trikeEnemy'
+  P: 'flyingEnemy', E: 'enemy', R: 'trikeEnemy',
+  W: 'warp', O: 'switch', B: 'switchBlock'
 };
 
 const settings = {
@@ -15,7 +16,7 @@ const settings = {
 };
 
 // Maps end at the floor. Keep the usual empty row beneath it for falls.
-function course(name, background, difficulty, rows) {
+function course(name, background, difficulty, rows, propsByCell = {}) {
   const stage = {
     version: 1, name, background, width: rows[0].length, height: 14, objects: []
   };
@@ -30,7 +31,8 @@ function course(name, background, difficulty, rows) {
       }
       const type = tiles[tile];
       const part = { type, x, y };
-      if (settings[type]) part.props = { ...settings[type] };
+      const props = propsByCell[`${x},${y}`] ?? settings[type];
+      if (props) part.props = { ...props };
       stage.objects.push(part);
     });
   });
@@ -67,5 +69,27 @@ export const COURSES = [
     '......*.......*....####..............................+....................*.........',
     '..S.*..V......###..............!*....==.....T.*.VV...+.*!.*.J..XXR...E**.X.VVVV**F..',
     '############............###########.......##########################################'
-  ])
+  ]),
+  course('わくわくジャンプ島', 'tropicalSea', 1, [
+    '........................**.*.*.*.................................',
+    '..........................------.*................X..............',
+    '......**...**......**.............................X......B.......',
+    '..................................................X......B.......',
+    '..S**.XX.*....*!*.....*^...........W......W*!*.K*.D.*.O*.B.*.*F..',
+    '############.######..###############......#######################'
+  ], {
+    '35,11': { target: '42,11' },
+    '42,11': { target: '35,11' }
+  }),
+  course('星の断崖・ノーミス試練', 'classic', 3, [
+    '.......................................*...*............................................',
+    '.............................*....*..........*.............+............................',
+    '......**..**...*....*....*..........*....*.....*...........+...*....*.....*...**........',
+    '...........................*....*...##....=..###...........+............................',
+    '..S.*.V......*...*....*.!.XX...##.................*!.T*.*.*+.*....*....*....*.VV..*.*F..',
+    '#########...##...##...######....................##############...##...###...############'
+  ], {
+    '42,10': { axis: 'x', distance: 0.8, speed: 1.4 },
+    '53,11': { duration: 1.45 }
+  })
 ];

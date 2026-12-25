@@ -37,10 +37,10 @@ function featuredCard({ stage, difficulty }, index, start) {
     .map((n) => `<span class="${n <= difficulty ? 'filled' : ''}">${icon('star')}</span>`)
     .join('');
   card.innerHTML = `<button class="course" data-course="${index}" aria-label="${stage.name}をプレイ">
-    <span class="cover">${cover(stage)}<span class="stage-number">STAGE 0${index + 1}</span></span>
+    <span class="cover">${cover(stage)}<span class="stage-number">STAGE ${String(index + 1).padStart(2, '0')}</span></span>
     <span class="info"><strong>${stage.name}</strong>
       <span class="meta"><span class="stars" aria-label="難易度 ${difficulty}">${stars}</span>
-      <span>${['かんたん', 'ふつう', 'むずかしい'][index]}</span></span>
+      <span>${['かんたん', 'ふつう', 'むずかしい'][difficulty - 1]}</span></span>
       <span class="play-circle">${icon('play')}</span>
     </span>
   </button>${recordSummary(stage)}`;
