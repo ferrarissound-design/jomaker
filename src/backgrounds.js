@@ -9,7 +9,10 @@ function theme(id, name, sky, horizon, wash) {
 export const BACKGROUNDS = {
   tropicalSea: theme('tropicalSea', '空の草原', '#5fc7ff', '#d6f6fc', '#edfcff'),
   sunsetCoast: theme('sunsetCoast', '夕焼け海岸', '#be76a7', '#ffe2a8', '#fff2e7'),
-  classic: theme('classic', '星降る山', '#252865', '#8863c4', '#251e55')
+  classic: theme('classic', '星降る山', '#252865', '#8863c4', '#251e55'),
+  balloonIsle: theme('balloonIsle', '気球の島', '#73cdff', '#ffe58e', '#fffbe2'),
+  auroraCliff: theme('auroraCliff', 'オーロラの崖', '#201e65', '#3ea5c0', '#151d42'),
+  crystalCave: theme('crystalCave', '水晶の洞窟', '#06244c', '#36b2ac', '#072940'),
 };
 
 const images = new Map();

@@ -42,6 +42,7 @@ try {
   await page.waitForSelector('.clear-overlay');
   await page.keyboard.up('ArrowRight');
   assert.equal(await page.evaluate(() => localStorage.getItem('jomaker.records.v1')), null);
+  assert.equal(await page.evaluate(() => localStorage.getItem('jomaker.ghosts.v1')), null);
   await page.click('#return');
   assert.equal(await page.inputValue('#name'), 'テスト用・島');
   const draft = await page.evaluate(() => localStorage.getItem('jomaker.draft.v1'));

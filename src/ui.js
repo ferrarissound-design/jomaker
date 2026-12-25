@@ -1,3 +1,4 @@
+import { setupGuide } from './guide.js';
 import { RecordStore } from './records.js';
 import {
   PLAYER_CHARACTERS,
@@ -11,7 +12,7 @@ import {
   MOMOSE_FRAMES,
 } from './player-characters.js';
 import { playClickSfx, soundEnabled, toggleSound } from './sound.js';
-import { encodeStage, decodeStage, makeLink } from './share.js';
+import { encodeStage, decodeStage, makeLink, readLink } from './share.js';
 export const app = document.querySelector('#app');
 export const records = new RecordStore();
 export const icon = (name) =>
@@ -113,16 +114,20 @@ export function help(playSample) {
     <h3>${icon('gamepad-2')} ゴールの旗をめざそう</h3>
     <p>左右に移動しながらジャンプ！ 長く押すと高く跳べます。敵は上から踏みつけよう。オレンジ色のジュラコアを拾うと、8秒間は敵やトゲに触れても大丈夫。</p>
     <p>キーボードは A・D または ← → で移動、スペース・W・↑ でジャンプ、Esc で一時停止できます。</p>
+    <p>トロフィーを押すと記録帳が開きます。自己ベストの走りと競える「ゴースト」は、一時停止中に表示を切り替えられます。</p>
     <h3>${icon('pencil-ruler')} 自分でつくる</h3>
     <p>パーツを選び、マスをタップ。なぞると続けて置けます。「移動」で画面をドラッグするか、下のマップをタップして移動。旗の位置も変えられます。</p>
     <p>「調整」で敵の向きや足場の速さを設定できます。「試す」を選んで空きマスをタップすると、そこからテストプレイできます。テスト中は記録が残りません。</p>
+    <p>「選択」でまとめて囲むと、移動や複製ができます。場所を決めたら、移動先の左上のマスをタップしよう。</p>
+    <div id="guide-parts"></div>
     <h3>${icon('share-2')} 保存と共有</h3>
-    <p>保存先はこのブラウザの「マイステージ」です。「共有」でコードかリンクをコピーできます。リンクで遊ぶには、相手もこのサイトを開ける必要があります。</p>
+    <p>保存先はこのブラウザの「マイステージ」です。「バックアップ」から作品をファイルに保存しておくと、別の端末でも読み込めます。「共有」でコードかリンクをコピーできます。リンクで遊ぶには、相手もこのサイトを開ける必要があります。</p>
     <h3>${icon('blocks')} しかけを試そう</h3>
     <p>前のバージョンのおためしステージです。遊んだ後は「編集する」でしかけの配置を確認できます。</p>
     <button id="sample">${icon('play')}連鎖実験場 MAX で遊ぶ</button>
   </section>`,
   );
+  setupGuide(box.querySelector('#guide-parts'));
   box.querySelector('#sample').onclick = () => playSample(box);
 }
 app.addEventListener(
@@ -183,15 +188,18 @@ export function shareStage(stage) {
 export function importStage(onSave, onPlay, shared = null) {
   const instructions = shared
     ? `<p>「${escapeHTML(shared.name)}」が届きました。${shared.width}マスのステージです。</p>`
-    : `<p>JO1. から始まる共有コードを貼り付けてください。</p><textarea class="share-code" aria-label="共有コード" placeholder="JO1. ..." spellcheck="false" autofocus></textarea>`;
+    : `<p>JO1. から始まる共有コードか、共有リンクを貼り付けてください。</p><textarea class="share-code" aria-label="共有コード" placeholder="JO1. ..." spellcheck="false" autofocus></textarea>`;
   const box = dialog(
     shared ? '共有ステージ' : 'コードで遊ぶ',
     `${instructions}
     <div class="actions"><button data-import>${icon('save')}保存する</button><button class="primary" data-play-code>${icon('play')}遊ぶ</button></div>`,
   );
-  function perform(fn) {
+  async function perform(fn) {
+    const text = box.querySelector('textarea')?.value.trim();
     try {
-      const stage = shared ?? decodeStage(box.querySelector('textarea').value);
+      const fragment = text?.slice(text.indexOf('#'));
+      const stage = shared ?? (fragment.startsWith('#stage=') ? await readLink(fragment) : decodeStage(text));
+      if (!box.open) return;
       fn(stage);
       box.close();
     } catch (e) {

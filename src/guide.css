@@ -1,0 +1,96 @@
+.part-guide {
+  margin-top: 18px;
+}
+.part-guide summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+  background: var(--ice);
+  border-radius: 14px;
+  color: #0865ba;
+  font: 900 17px/1.3 var(--display);
+  cursor: pointer;
+  scroll-margin-top: 14px;
+}
+.part-guide summary::-webkit-details-marker {
+  display: none;
+}
+.part-guide summary:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+.part-guide small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.part-guide summary .icon:last-child {
+  margin-left: auto;
+}
+.part-guide[open] summary .icon:last-child {
+  transform: rotate(180deg);
+}
+.guide-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 12px 0 4px;
+}
+.guide-categories button {
+  flex: 1 0 auto;
+  font-size: 14px;
+  padding: 6px 4px;
+  border-radius: 12px;
+}
+.guide-categories [aria-pressed='true'] {
+  background: #086bc6;
+  color: white;
+  border-color: #086bc6;
+}
+.part-guide dl {
+  margin: 0;
+}
+.part-guide dt {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding-top: 12px;
+  font: 900 15px/1.4 var(--display);
+}
+.part-guide dt span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.part-guide canvas {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--ice);
+}
+.part-guide dd {
+  margin: 5px 0 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--edge);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.65;
+  text-wrap: pretty;
+  color: #48637e;
+}
+@media (max-width: 370px) {
+  .guide-categories button {
+    font-size: 13px;
+    padding-inline: 3px;
+  }
+  .part-guide dt {
+    font-size: 14px;
+    column-gap: 8px;
+  }
+  .part-guide canvas {
+    width: 31px;
+    height: 31px;
+  }
+}

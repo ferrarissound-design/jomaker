@@ -5,7 +5,7 @@ export type PartType =
   | 'pressureBlock' | 'cannon' | 'enemyDoor' | 'timerSwitch' | 'timerBlock'
   | 'coin' | 'juracore' | 'spike' | 'trikeEnemy' | 'enemy' | 'flyingEnemy' | 'checkpoint' | 'goal';
 
-export type BackgroundId = 'tropicalSea' | 'sunsetCoast' | 'classic';
+export type BackgroundId = 'tropicalSea' | 'sunsetCoast' | 'classic' | 'balloonIsle' | 'auroraCliff' | 'crystalCave';
 export type PartProps = Record<string, string | number | boolean>;
 
 export interface GridPosition { x: number; y: number; }
@@ -29,6 +29,12 @@ export interface SavedStage {
 
 export interface StageDraft {
   stageId: string | null;
+  revision?: string;
   updatedAt: string;
   data: StageData;
+}
+
+export interface StageBackup {
+  format: 'jomaker.backup.v1';
+  stages: StageData[];
 }

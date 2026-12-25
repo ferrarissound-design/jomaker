@@ -33,10 +33,11 @@ async function check(width, height, mobile) {
   await page.goto('http://localhost:5173');
   await $('#featured').waitFor();
   assert.equal(await pressed('#featured'), 'true');
-  assert.equal(await $('[data-course]').count(), 5);
+  assert.equal(await $('[data-course]').count(), 6);
   assert.match(await $('[data-course="3"] .info').textContent(), /わくわくジャンプ島.*かんたん/s);
   assert.match(await $('[data-course="4"] .info').textContent(), /星の断崖・ノーミス試練.*むずかしい/s);
-  assert.equal(await $('.progress span').textContent(), '0 / 5 クリア');
+  assert.match(await $('[data-course="5"] .info').textContent(), /水晶洞窟のひみつ.*ふつう/s);
+  assert.equal(await $('.progress span').textContent(), '0 / 6 クリア');
   await $('.landscape').evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
   await click('#mine');
   assert.equal(await $('.empty button').count(), 1);
@@ -49,6 +50,7 @@ async function check(width, height, mobile) {
   for (const [index, title, coins] of [
     [3, 'わくわくジャンプ島', 25],
     [4, '星の断崖・ノーミス試練', 36],
+    [5, '水晶洞窟のひみつ', 41],
   ]) {
     await click(`[data-course="${index}"]`);
     assert.equal(await $('.toolbar strong').textContent(), title);
@@ -67,7 +69,7 @@ async function check(width, height, mobile) {
   await $('#name').fill(name);
   await $('#name').press('Enter');
   await click('#world');
-  assert.equal(await $('#background input:enabled').count(), 3);
+  assert.equal(await $('#background input:enabled').count(), 6);
   await click('#background [value="sunsetCoast"]');
   await $('#stage-width').fill('301');
   await click('[data-apply]');

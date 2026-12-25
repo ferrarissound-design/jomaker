@@ -141,7 +141,7 @@ h1 {
   gap: 28px;
   margin-bottom: 22px;
 }
-.library-head button {
+.library-head button[aria-pressed] {
   font-size: clamp(17px, 1.55vw, 22px);
   color: #58728d;
   position: relative;
@@ -150,7 +150,7 @@ h1 {
   border: none;
   border-radius: 0;
 }
-.library-head button .icon {
+.library-head button[aria-pressed] .icon {
   width: 1.4em;
   height: 1.4em;
 }
@@ -178,7 +178,10 @@ h1 {
 .progress {
   gap: 8px;
   margin-left: auto;
-  padding-bottom: 10px;
+  margin-bottom: 8px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 24px;
   font: 900 15px var(--display);
   color: #47647f;
 }
@@ -258,6 +261,15 @@ h1 {
 .classic .stage-number {
   background: #7239cb;
 }
+.balloonIsle .stage-number {
+  background: #c33269;
+}
+.auroraCliff .stage-number {
+  background: #3542a6;
+}
+.crystalCave .stage-number {
+  background: #007783;
+}
 .info {
   display: flex;
   flex-direction: column;
@@ -335,6 +347,7 @@ h1 {
   gap: 6px;
   font: 900 13px var(--display);
   padding: 0 16px 14px;
+  line-height: 1.6;
 }
 .recovery,
 .empty {
@@ -495,16 +508,18 @@ h1 {
     padding-top: 20px;
   }
   .library-head {
-    gap: 16px;
+    gap: clamp(8px, 3vw, 16px);
     margin-bottom: 17px;
   }
-  .library-head button {
-    font-size: clamp(13px, 3.9vw, 18px);
+  .library-head button[aria-pressed] {
+    font-size: clamp(12px, 3.55vw, 18px);
     padding: 4px 0 12px;
     gap: 0.35em;
   }
   .library-head .progress {
-    display: none;
+    padding: 6px 9px;
+    gap: 3px;
+    font-size: 14px;
   }
   .count {
     min-width: 20px;
@@ -618,5 +633,241 @@ h1 {
   .hero {
     height: 35vw;
     background-size: 100% auto;
+  }
+}
+.progress .i-chevron-right {
+  width: 1em;
+}
+.library-tools,
+.book-banner,
+.book-banner strong,
+.book-key,
+.book-key > span,
+.badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.library-error:not(:empty),
+.library-tools {
+  margin-bottom: 18px;
+}
+.library-tools input {
+  flex: 1;
+  max-width: 360px;
+}
+.library-tools p,
+.library-tools button,
+.library-tools select,
+.library-error {
+  font-size: 14px;
+}
+.library-tools p {
+  color: var(--muted);
+}
+.library-tools select,
+.library-tools input {
+  padding: 8px 10px;
+  height: 44px;
+}
+#backup {
+  margin-left: auto;
+}
+.backup h3 {
+  color: var(--blue);
+}
+.backup button {
+  width: 100%;
+}
+.backup h3:nth-of-type(2) {
+  border-top: 2px solid var(--edge);
+  padding-top: 20px;
+  margin-top: 22px;
+}
+.import-preview ul {
+  font-size: 14px;
+  margin: 10px 0 18px;
+  padding-left: 24px;
+  overflow-wrap: anywhere;
+}
+.modal.book {
+  width: min(580px, 94vw);
+}
+.book-banner {
+  background: #fff4bf;
+  justify-content: space-between;
+  border-radius: 14px;
+  padding: 12px 16px;
+  font: 900 18px var(--display);
+}
+.book-key {
+  justify-content: center;
+  gap: 20px;
+  margin: 16px 0;
+  font-size: 13px;
+}
+.challenges {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.challenges button {
+  text-align: left;
+  padding: 9px;
+  gap: 12px;
+}
+.challenges img {
+  width: 78px;
+  height: 50px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.book-info {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.book-info small {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.challenges .i-play {
+  color: var(--blue);
+  width: 17px;
+}
+.medal {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  background: #e9f0f6;
+  color: #8197ac;
+}
+.medal .icon {
+  width: 60%;
+  height: 60%;
+}
+.earned:has(.i-flag) {
+  background: #c6f6e4;
+  color: #057558;
+}
+.earned:has(.i-star) {
+  background: #e3dbff;
+  color: #7544c1;
+}
+.earned:has(.i-coins) {
+  background: #ffed99;
+  color: #975003;
+}
+.medal.earned .i-star,
+.medal.earned .i-flag {
+  fill: currentColor;
+}
+@media (max-width: 570px) {
+  .progress span,
+  .progress .i-chevron-right {
+    display: none;
+  }
+  .progress .i-trophy {
+    width: 21px;
+    height: 21px;
+  }
+  .library-head .progress {
+    padding: 0;
+    min-width: 40px;
+  }
+  .library-tools:has(input:not([hidden])) #backup {
+    padding: 8px 10px;
+  }
+  .library-tools:has(input:not([hidden])) #backup span {
+    display: none;
+  }
+  .library-tools select {
+    max-width: 33%;
+    padding: 5px;
+  }
+  .challenges img {
+    display: none;
+  }
+  .book-banner {
+    font-size: 16px;
+    padding: 10px;
+  }
+  .badges,
+  .book-key > span {
+    gap: 3px;
+  }
+  .book-key {
+    gap: 9px;
+    font-size: clamp(11px, 3.2vw, 13px);
+  }
+  .challenges button {
+    font-size: 14px;
+    gap: 5px;
+    min-height: 62px;
+  }
+  .medal {
+    width: 24px;
+    height: 24px;
+  }
+  .challenges .i-play {
+    width: 12px;
+  }
+}
+@media (max-width: 365px) {
+  .library-head [aria-pressed] .icon,
+  .library-tools p {
+    display: none;
+  }
+  .library-head button[aria-pressed] {
+    font-size: 13px;
+  }
+  .book-key .medal {
+    width: 19px;
+    height: 19px;
+  }
+  .book {
+    padding: 12px;
+  }
+}
+.balloonIsle .cover img {
+  object-position: top left;
+  width: 122%;
+}
+.reward:not(:empty) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--blue);
+  margin: 14px auto 4px;
+  font: 900 clamp(13px, 3.2vw, 16px) var(--display);
+}
+.reward button {
+  color: var(--ink);
+  width: 100%;
+}
+.certificate {
+  text-align: center;
+}
+.certificate img {
+  width: 100%;
+  max-height: 58dvh;
+  object-fit: contain;
+  margin-bottom: 14px;
+}
+
+.book .reward:not(:empty) {
+  margin: 0 0 16px;
+}
+@media (max-width: 360px) {
+  .library-tools select {
+    max-width: 35%;
+    font-size: 13px;
   }
 }

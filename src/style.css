@@ -340,3 +340,16 @@ button.danger {
     flex-basis: 100%;
   }
 }
+.leave-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.leave-options button {
+  padding: 10px 4px;
+  font-size: clamp(14px, 4vw, 16px);
+}
+.leave-options button:nth-child(-n+2) {
+  grid-column: span 2;
+}
