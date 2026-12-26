@@ -669,3 +669,46 @@
     margin-top: 10px;
   }
 }
+
+.groups [data-group='セット']:not([aria-pressed='true']) {
+  background: #e3f2ff;
+  color: #0967b9;
+}
+.palette button.stamp {
+  min-width: 94px;
+}
+.palette .stamp canvas {
+  width: 84px;
+}
+@media (max-width: 1040px) {
+  .palette button.stamp {
+    min-width: 84px;
+  }
+  .palette .stamp canvas {
+    width: 74px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape), (max-width: 720px) and (orientation: landscape) {
+  .palette button.stamp {
+    min-width: 70px;
+  }
+  .palette .stamp canvas {
+    width: 60px;
+  }
+}
+@media (max-width: 515px) {
+  .groups button {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 400px) {
+  .groups button {
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 360px) {
+  .groups button {
+    padding-inline: 3px;
+    font-size: 11px;
+  }
+}

@@ -64,7 +64,7 @@ export function partSettings(editor, x, y, changed) {
       '<label>有効時間（0.5〜15秒）<input name="duration" type="number" min=".5" max="15" step=".1"></label>',
     warp: `<label>接続先<select name="target"><option value="">次に置かれたワープ</option>${editor.stage.objects
       .filter((o) => o.type === 'warp' && o !== object)
-      .map((o) => `<option value="${o.x},${o.y}">ワープ ${o.x}, ${o.y}</option>`)
+      .map((o) => `<option value="${o.x},${o.y}">左から${o.x + 1}、上から${o.y + 1}</option>`)
       .join('')}</select></label>`,
   };
   if (!fields[object.type]) {
@@ -85,5 +85,11 @@ export function partSettings(editor, x, y, changed) {
     });
     changed();
   });
-  for (const el of box.querySelectorAll('[name]')) el.value = current[el.name];
+  for (const el of box.querySelectorAll('[name]')) {
+    el.value = current[el.name];
+    if (el.name === 'target' && el.selectedIndex < 0) {
+      el.value = '';
+      box.querySelector('.feedback').textContent = '前の行き先がないため、次のワープを選んでいます。';
+    }
+  }
 }
