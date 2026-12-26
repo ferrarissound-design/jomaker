@@ -49,6 +49,7 @@ async function check(width, height, touch) {
   };
   const save = async () => {
     await click('#save');
+    await $('#save:not(.unsaved)').waitFor();
     return page.evaluate(() => JSON.parse(localStorage.getItem('jomaker.stages.v1'))[0].data);
   };
   await page.goto(process.env.PLAY_URL || 'http://localhost:5173/');
@@ -71,6 +72,10 @@ async function check(width, height, touch) {
   else await page.mouse.move(dest.x, dest.y, { steps: 4 });
   assert.ok(await $('#undo').isDisabled());
   await release();
+  // Distinguish a failed drop from a failed save. A touch gesture can still be
+  // reaching the page when the input protocol has acknowledged touchEnd.
+  await $('#undo:enabled').waitFor();
+  await $('#save.unsaved').waitFor();
   const placed = await save();
   assert.equal(placed.objects.length, original.objects.length + 5);
   assert.deepEqual(
@@ -90,6 +95,7 @@ async function check(width, height, touch) {
   assert.deepEqual(await save(), placed);
   await click('[data-tool="stamp-warp"]');
   await tap(5, 8);
+  await $('#save.unsaved').waitFor();
   const warps = (await save()).objects.filter((o) => o.type === 'warp');
   assert.deepEqual(
     warps.map((o) => o.props.target),
