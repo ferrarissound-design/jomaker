@@ -64,7 +64,7 @@ export function partSettings(editor, x, y, changed) {
       '<label>有効時間（0.5〜15秒）<input name="duration" type="number" min=".5" max="15" step=".1"></label>',
     warp: `<label>接続先<select name="target"><option value="">次に置かれたワープ</option>${editor.stage.objects
       .filter((o) => o.type === 'warp' && o !== object)
-      .map((o) => `<option value="${o.x},${o.y}">ワープ ${o.x}, ${o.y}</option>`)
+      .map((o) => `<option value="${o.x},${o.y}">左から${o.x + 1}、上から${o.y + 1}</option>`)
       .join('')}</select></label>`,
   };
   if (!fields[object.type]) {
@@ -72,11 +72,13 @@ export function partSettings(editor, x, y, changed) {
     return;
   }
   const current = { ...defaultPropsFor(object.type), ...object.props };
-  if (object.type === 'cannon' && object.props?.direction == null) current.direction = 'right';
+  // Legacy enemies and cannons face right. New parts store an explicit direction.
+  if ('direction' in current && object.props?.direction == null) current.direction = 'right';
   const box = settings(PARTS[object.type][1] + 'の調整', fields[object.type], () => {
     const props = { ...current };
     for (const el of box.querySelectorAll('[name]'))
       props[el.name] = el.type === 'number' ? Number(el.value) : el.value;
+    if (Object.keys(props).every((key) => props[key] === current[key])) return;
     const copy = structuredClone(editor.stage);
     copy.objects.find((o) => o.x === x && o.y === y).props = props;
     validateStage(copy);
@@ -85,5 +87,11 @@ export function partSettings(editor, x, y, changed) {
     });
     changed();
   });
-  for (const el of box.querySelectorAll('[name]')) el.value = current[el.name];
+  for (const el of box.querySelectorAll('[name]')) {
+    el.value = current[el.name];
+    if (el.name === 'target' && el.selectedIndex < 0) {
+      el.value = '';
+      box.querySelector('.feedback').textContent = '前の行き先がないため、次のワープを選んでいます。';
+    }
+  }
 }

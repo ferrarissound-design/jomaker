@@ -1,3 +1,4 @@
+import { withLibraryLock } from './library-lock.js';
 import { readLink } from './share.js';
 import {
   app,
@@ -64,18 +65,21 @@ function savedCard(row, { start, store, refresh, record, launch }) {
   card.querySelector('[data-edit]').onclick = () => start(stage, { id: row.id, revision: row.updatedAt });
   card.querySelector('[data-play]').onclick = launch;
   card.querySelector('[data-share]').onclick = () => shareStage(stage);
-  card.querySelector('[data-copy]').onclick = () => {
-    if (safely(() => store.save({ ...stage, name: stage.name.slice(0, 54) + ' のコピー' }))) refresh();
-  };
+  async function changeSaved(write) {
+    try {
+      await withLibraryLock(store, write);
+      if (card.isConnected) refresh();
+    } catch (error) {
+      toast(error.message);
+    }
+  }
+  card.querySelector('[data-copy]').onclick = () =>
+    changeSaved(() => store.save({ ...stage, name: stage.name.slice(0, 54) + ' のコピー' }));
   card.querySelector('[data-delete]').onclick = () =>
     confirmAction(
       'ステージを削除',
       `「${stage.name}」を削除します。元に戻せません。`,
-      () =>
-        safely(() => {
-          store.remove(row.id, row.updatedAt);
-          refresh();
-        }),
+      () => changeSaved(() => store.remove(row.id, row.updatedAt)),
       '削除する',
     );
   const canvas = card.querySelector('canvas');
@@ -137,7 +141,10 @@ export function showHome({ start, store, restore, preferSaved }) {
     </section>
   </main>`;
   const create = () => start(createStage());
-  const refresh = () => showHome({ start, store, restore, preferSaved: true });
+  const home = app.querySelector('.home');
+  const refresh = () => {
+    if (home.isConnected) showHome({ start, store, restore, preferSaved: true });
+  };
   app.querySelector('#new').onclick = create;
   app.querySelector('#help').onclick = () =>
     help(async (box) => {
@@ -153,8 +160,8 @@ export function showHome({ start, store, restore, preferSaved }) {
     });
   const openCode = (shared) =>
     importStage(
-      (stage) => {
-        store.save(stage);
+      async (stage) => {
+        await withLibraryLock(store, () => store.save(stage));
         refresh();
         toast('マイステージに保存しました');
       },
@@ -163,7 +170,6 @@ export function showHome({ start, store, restore, preferSaved }) {
     );
   app.querySelector('#import').onclick = () => openCode();
   if (location.hash.startsWith('#stage=')) {
-    const home = app.querySelector('.home');
     readLink(location.hash)
       .then((stage) => {
         if (home.isConnected) openCode(stage);

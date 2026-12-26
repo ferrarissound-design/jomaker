@@ -1,8 +1,10 @@
 import { app, icon, characterButton, confirmAction, toast, shareStage, soundButton } from './ui.js';
+import { inspectDialog } from './inspect-dialog.js';
 import { stageSettings, partSettings } from './settings.js';
 import { PARTS, TILE, resetStageLayout, gridLine } from './stage.js';
 import { render, drawPart } from './render.js';
 import { rectangle, contains, capture, placementError, editSelection } from './selection.js';
+import { STAMPS, stampPreview, placeStamp } from './stamps.js';
 import { playPlaceSfx, playSaveSfx } from './sound.js';
 
 const groups = {
@@ -27,6 +29,7 @@ const basic = [
   'movingPlatform',
 ];
 const parts = [...new Set([...basic, ...Object.values(groups).flat(), ...Object.keys(PARTS)])];
+const categories = { すべて: parts, セット: Object.keys(STAMPS), ...groups };
 const tools = {
   pan: ['hand', '移動'],
   select: ['scan', '選択'],
@@ -46,6 +49,33 @@ const descriptions = {
 const clamp = (n, max) => Math.max(0, Math.min(n, max));
 function control(id, symbol, label, style = '') {
   return `<button id="${id}" aria-label="${label}" title="${label}" class="${style}">${icon(symbol)}<span>${label}</span></button>`;
+}
+function drawStampIcon(g, stamp) {
+  const size = Math.min(160 / stamp.width, 80 / stamp.height);
+  const dx = (168 - stamp.width * size) / 2;
+  const dy = (84 - stamp.height * size) / 2;
+  for (const o of stamp.parts) {
+    // Enlarge small triggers into the empty part of the diagram, so they
+    // remain distinguishable even on a phone in landscape.
+    const larger = { timerSwitch: 2, switch: 2, key: 1.75, spring: 2, crate: 1.65 }[o.type] ?? 1;
+    const x = dx + o.x * size;
+    const y = dy + (o.y + 1 - larger) * size;
+    drawPart(g, o.type, x, y, size * larger);
+  }
+  if (stamp.parts[0].type === 'warp') {
+    g.strokeStyle = '#6888d0';
+    g.lineWidth = 5;
+    g.lineJoin = g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(55, 42);
+    g.lineTo(113, 42);
+    for (const d of [-1, 1]) {
+      g.moveTo(84 + 18 * d, 31);
+      g.lineTo(84 + 29 * d, 42);
+      g.lineTo(84 + 18 * d, 53);
+    }
+    g.stroke();
+  }
 }
 export function showEditor({ editor, view, dirty, changed, save, leave, play }) {
   app.innerHTML = `<main class="workspace editing">
@@ -71,9 +101,12 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       <div class="track"><canvas aria-hidden="true"></canvas><div class="window"></div><input type="range" id="scroll" min="0" aria-label="ステージの横位置"></div>
       <span id="position"></span>
       <button id="to-goal" aria-label="ゴールへ">${icon('flag')}</button>
+      <button id="inspect" aria-label="コースチェック" title="コースチェック">${icon('clipboard-check')}<span>チェック</span></button>
     </div>
     <div class="dock">
-      <div class="groups">${['すべて', ...Object.keys(groups)].map((group) => `<button data-group="${group}">${group}</button>`).join('')}
+      <div class="groups">${Object.keys(categories)
+        .map((group) => `<button data-group="${group}">${group}</button>`)
+        .join('')}
         ${control('reset', 'rotate-ccw', '初期化', 'danger')}
       </div>
       <div class="selection-actions" role="group" aria-label="選んだ範囲を編集" hidden>
@@ -84,7 +117,15 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       <div class="tools">${Object.entries(tools)
         .map(([key, [symbol, label]]) => `<button data-tool="${key}">${icon(symbol)}${label}</button>`)
         .join('')}</div>
-      <nav class="palette" aria-label="パーツパレット">${parts.map((key) => `<button data-tool="${key}" title="${PARTS[key][1]}"><canvas width="84" height="84"></canvas>${key === 'enemy' ? '肉食恐竜' : PARTS[key][1]}</button>`).join('')}</nav>
+      <nav class="palette" aria-label="パーツパレット">
+        ${parts.map((key) => `<button data-tool="${key}" title="${PARTS[key][1]}"><canvas width="84" height="84"></canvas>${key === 'enemy' ? '肉食恐竜' : PARTS[key][1]}</button>`).join('')}
+        ${Object.entries(STAMPS)
+          .map(
+            ([key, stamp]) =>
+              `<button class="stamp" data-tool="${key}" title="${stamp.name}（${stamp.width}×${stamp.height}マス）"><canvas width="168" height="84"></canvas>${stamp.name}</button>`,
+          )
+          .join('')}
+      </nav>
     </div>
   </main>`;
   const $ = (s) => app.querySelector(s);
@@ -132,7 +173,11 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    scale = Math.max(0.75, h / (editor.stage.height * TILE)) * view.zoom;
+    const base = Math.max(0.75, h / (editor.stage.height * TILE));
+    // On short screens leave space for four rows above the default floor.
+    // Switching palettes restores the previous zoom level.
+    const fit = Math.max(0.375, (h - 44) / (6 * TILE));
+    scale = (view.category === 'セット' ? Math.min(base, fit) : base) * view.zoom;
     scroll(view.x, atBottom ? Infinity : view.y);
     $('#smaller').disabled = view.zoom <= 0.5;
     $('#larger').disabled = view.zoom >= 2.25;
@@ -188,10 +233,21 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
   function filter(group) {
     for (const b of app.querySelectorAll('[data-group]'))
       b.setAttribute('aria-pressed', b.dataset.group === group);
+    const refit = (view.category === 'セット') !== (group === 'セット');
     view.category = group;
-    for (const b of palette.children)
-      b.hidden = Boolean(groups[group] && !groups[group].includes(b.dataset.tool));
-    if (groups[group] && !groups[group].includes(view.tool) && !tools[view.tool]) select(groups[group][0]);
+    if (refit) {
+      // Fitting the stamp preview may clamp the camera, even to zero on
+      // short courses. Restore its original position unless the user panned.
+      const x = view.x;
+      const right = maxX();
+      resize();
+      if (group === 'セット') view.beforeStampsX = x;
+      else if (x === clamp(view.beforeStampsX, right)) scroll(view.beforeStampsX, view.y);
+      else if (x > 0 && right - x < 1) scroll(maxX(), view.y);
+    }
+    const items = categories[group];
+    for (const b of palette.children) b.hidden = !items.includes(b.dataset.tool);
+    if (!items.includes(view.tool) && (!tools[view.tool] || (refit && group === 'セット'))) select(items[0]);
   }
   function reveal(part) {
     if (part) scroll((part.x + 0.5) * TILE - w / scale / 2, (part.y + 0.5) * TILE - (h / scale) * 0.65);
@@ -199,8 +255,10 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
   function paintIcons() {
     for (const b of palette.children) {
       const g = b.querySelector('canvas').getContext('2d');
-      g.clearRect(0, 0, 84, 84);
-      drawPart(g, b.dataset.tool, 6, 6, 72);
+      g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+      const stamp = STAMPS[b.dataset.tool];
+      if (stamp) drawStampIcon(g, stamp);
+      else drawPart(g, b.dataset.tool, 6, 6, 72);
     }
   }
   // The selection stays in world coordinates, including while panning or zooming.
@@ -209,7 +267,9 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     $('.selection-actions').hidden = !selection;
     const hint = $('#hint');
     if (!selection) {
-      hint.textContent = descriptions[view.tool] ?? PARTS[view.tool][1] + 'を配置';
+      hint.textContent = STAMPS[view.tool]
+        ? 'ドラッグで位置調整'
+        : (descriptions[view.tool] ?? PARTS[view.tool][1] + 'を配置');
       return;
     }
     $('#selection-size').textContent = selection.count + '個';
@@ -271,7 +331,7 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
   };
   function drawSelection(time) {
     const box = pointer?.box ?? selection?.rect;
-    if (!box) return;
+    if (!box && !preview) return;
     const step = TILE * scale;
     ctx.save();
     ctx.translate(-view.x * scale, -view.y * scale);
@@ -290,12 +350,13 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       ctx.stroke();
       ctx.restore();
     };
-    outline(box, '#005db4');
-    if (preview && selection) {
+    if (box) outline(box, '#005db4');
+    if (preview) {
       const { target, error } = preview;
+      const source = box ?? target;
       const draw = (o, type) => {
-        const x = (target.x + o.x - box.x) * step;
-        const y = (target.y + o.y - box.y) * step;
+        const x = (target.x + o.x - source.x) * step;
+        const y = (target.y + o.y - source.y) * step;
         if (
           x + step < view.x * scale ||
           x > view.x * scale + w ||
@@ -306,18 +367,18 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
         drawPart(ctx, type, x, y, step, time, false, o.props);
       };
       ctx.globalAlpha = error ? 0.42 : 0.85;
-      for (const o of selection.parts) draw(o, o.type);
-      if (selection.start) draw(editor.stage.playerStart, 'start');
+      for (const o of preview.parts ?? selection.parts) draw(o, o.type);
+      if (selection?.start) draw(editor.stage.playerStart, 'start');
       ctx.globalAlpha = 1;
-      outline({ ...box, ...target }, error ? '#cc183a' : '#008766');
+      outline({ ...source, ...target }, error ? '#cc183a' : '#008766');
       if (error) {
         const x = target.x * step;
         const y = target.y * step;
         ctx.beginPath();
         ctx.moveTo(x, y);
-        ctx.lineTo(x + step * box.width, y + step * box.height);
-        ctx.moveTo(x + step * box.width, y);
-        ctx.lineTo(x, y + step * box.height);
+        ctx.lineTo(x + step * source.width, y + step * source.height);
+        ctx.moveTo(x + step * source.width, y);
+        ctx.lineTo(x, y + step * source.height);
         ctx.lineWidth = 3;
         ctx.strokeStyle = '#cc183a';
         ctx.stroke();
@@ -326,6 +387,11 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     ctx.restore();
   }
   const inStage = (p) => p.x >= 0 && p.y >= 0 && p.x < editor.stage.width && p.y < editor.stage.height;
+  function showStamp(point) {
+    if (preview?.anchor?.x === point.x && preview.anchor.y === point.y) return;
+    preview = stampPreview(editor.stage, STAMPS[view.tool], point);
+    canvas.style.cursor = preview.error ? 'not-allowed' : 'crosshair';
+  }
   function showPlacement(p, offset, action) {
     const target = { x: p.x - offset.x, y: p.y - offset.y };
     if (preview && preview.target.x === target.x && preview.target.y === target.y) return;
@@ -356,9 +422,8 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
         y: clamp(p.y, editor.stage.height - 1),
       });
   }
-  function finishSelection(e) {
+  function finishSelection(e, commit) {
     const { action, anchor } = pointer;
-    const commit = e.type === 'pointerup';
     if (commit) dragSelection(e);
     const { box } = pointer;
     const target = preview?.target;
@@ -373,9 +438,56 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       return;
     }
     if (!armed && cell(e).x === anchor.x && cell(e).y === anchor.y) return;
-    const r = canvas.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return;
     applySelection(action, target);
+  }
+  let pin = null;
+  function inspect() {
+    inspectDialog(
+      editor.stage,
+      (part) => {
+        const tool =
+          {
+            'missing-goal': 'goal',
+            'missing-warp-target': 'configure',
+            'self-warp': 'configure',
+            'lone-warp': 'warp',
+            'missing-key': 'key',
+            'missing-switch': 'switch',
+            'missing-plate': 'plate',
+            'missing-timer-switch': 'timerSwitch',
+            'unsafe-spawn': 'ground',
+          }[part.code] ?? 'pan';
+        const category = Object.keys(groups).find((group) => groups[group].includes(tool));
+        filter(category ?? 'すべて');
+        select(tool);
+        palette.scrollLeft = 0;
+        $('.groups [aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        $('.palette [aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        reveal(part);
+        pin = { ...part, until: performance.now() + 4000 };
+      },
+      play,
+    );
+  }
+  $('#inspect').onclick = inspect;
+  canvas.addEventListener('pointerdown', () => {
+    pin = null;
+  });
+  function drawPin(now) {
+    if (!pin || pin.until < now) return;
+    const size = TILE * scale;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect((pin.x * TILE - view.x) * scale + 2, (pin.y * TILE - view.y) * scale + 2, size - 4, size - 4);
+    ctx.fillStyle = '#ffde233d';
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#112e50';
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ffe136';
+    ctx.stroke();
+    ctx.restore();
   }
   $('#to-start').onclick = () => reveal(editor.stage.playerStart);
   $('#to-goal').onclick = () => reveal(editor.stage.objects.find((o) => o.type === 'goal'));
@@ -388,12 +500,14 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       clearSelection();
       update();
     });
-  $('#play').onclick = () => play();
-  $('#save').onclick = () => {
-    const message = save();
+  $('#play').onclick = () => ($('#to-goal').disabled ? inspect() : play());
+  $('#save').onclick = async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    const message = await save();
+    button.disabled = false;
     if (message) {
-      dirty = false;
-      refresh();
+      update();
       playSaveSfx();
       toast(message);
     }
@@ -463,6 +577,10 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       e.preventDefault();
     }
   };
+  function onCanvas(e) {
+    const r = canvas.getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
+  }
   const cell = (e) => {
     const r = canvas.getBoundingClientRect();
     return {
@@ -490,6 +608,13 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     name.blur();
     slider.blur();
     const tool = e.button === 2 ? 'erase' : e.button === 1 || e.shiftKey ? 'pan' : view.tool;
+    if (STAMPS[tool]) {
+      pointer = { id: e.pointerId, tool };
+      canvas.setPointerCapture(e.pointerId);
+      showStamp(cell(e));
+      return;
+    }
+    if (preview?.parts) preview = null;
     if (tool === 'select') {
       beginSelection(e);
       return;
@@ -529,14 +654,25 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     if (!pointer) {
       if (e.pointerType === 'mouse' && view.tool !== 'pan') {
         const p = cell(e);
-        if (selection && armed) showPlacement(p, { x: 0, y: 0 }, armed);
+        if (STAMPS[view.tool]) showStamp(p);
+        else if (selection && armed) showPlacement(p, { x: 0, y: 0 }, armed);
         else if (selection) canvas.style.cursor = contains(selection.rect, p) ? 'grab' : '';
         else selected = p;
       }
       return;
     }
     if (pointer.id !== e.pointerId) return;
+    // Pointer capture also delivers moves over the toolbar and palette.
+    // Break the stroke so re-entry cannot paint across an unseen area.
+    if (pointer.tool !== 'pan' && !onCanvas(e)) {
+      pointer.last = selected = preview = lastPaint = null;
+      return;
+    }
     pointer.last = e;
+    if (STAMPS[pointer.tool]) {
+      showStamp(cell(e));
+      return;
+    }
     if (pointer.tool === 'select') {
       dragSelection(e);
       return;
@@ -560,13 +696,25 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
   };
   function finish(e) {
     if (!pointer || pointer.id !== e.pointerId) return;
+    const commit = e.type === 'pointerup' && onCanvas(e);
+    const stamp = STAMPS[pointer.tool];
+    if (stamp) {
+      pointer = preview = null;
+      canvas.style.cursor = '';
+      if (!commit) return;
+      const error = placeStamp(editor, stamp, cell(e));
+      if (error) return toast(error);
+      playPlaceSfx();
+      update();
+      return;
+    }
     if (pointer.tool === 'select') {
-      finishSelection(e);
+      finishSelection(e, commit);
       return;
     }
     if (pointer.tool === 'practice') {
       pointer = null;
-      if (e.type === 'pointerup') {
+      if (commit) {
         const p = cell(e);
         if (empty(p)) {
           play(p);
@@ -575,7 +723,7 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       return;
     }
     if (pointer.tool !== 'pan') {
-      if (pointer.single && e.type === 'pointerup') {
+      if (pointer.single && commit) {
         const p = cell(e);
         if (editor.strokePlace(pointer.tool, p.x, p.y)) playPlaceSfx();
       }
@@ -614,7 +762,11 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       );
   };
   const shortcuts = (e) => {
-    if (e.target === name || $('dialog[open]') || e.isComposing) return;
+    if ($('dialog[open]') || e.isComposing) return;
+    if (e.target === name) {
+      if (!(e.ctrlKey || e.metaKey) || e.code !== 'KeyS') return;
+      name.blur();
+    }
     if (e.code === 'Escape' && (selection || pointer)) {
       e.preventDefault();
       if (pointer) cancelGesture();
@@ -675,16 +827,19 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
         const edge = pointer.last.clientX - canvas.getBoundingClientRect().left;
         const direction = edge < 18 ? -1 : edge > w - 18 ? 1 : 0;
         const top = pointer.last.clientY - canvas.getBoundingClientRect().top;
-        const vertical = pointer.tool !== 'select' ? 0 : top < 14 ? -1 : top > h - 14 ? 1 : 0;
+        const canPanY = pointer.tool === 'select' || STAMPS[pointer.tool];
+        const vertical = !canPanY ? 0 : top < 14 ? -1 : top > h - 14 ? 1 : 0;
         if (direction || vertical) {
           scroll(view.x + (direction * 8) / scale, view.y + (vertical * 6) / scale);
           if (pointer.tool === 'select') dragSelection(pointer.last);
+          else if (STAMPS[pointer.tool]) showStamp(cell(pointer.last));
           else paint(pointer.last);
         }
       }
       lastFrame = now;
       render(ctx, w, h, editor.stage, view.x, scale, true, null, now / 1000, selected, view.y);
       drawSelection(now / 1000);
+      drawPin(now);
       if (now > nextIcons) {
         paintIcons();
         nextIcons = now + (now - start < 2000 ? 300 : 3000);

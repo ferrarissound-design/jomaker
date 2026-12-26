@@ -1,3 +1,4 @@
+import { withLibraryLock } from './library-lock.js';
 import { dialog, escapeHTML, icon, toast, records } from './ui.js';
 import { courseKey, formatTime } from './records.js';
 import { BACKGROUNDS } from './backgrounds.js';
@@ -170,14 +171,20 @@ export function backupDialog(store, refresh) {
         .join('')}
         ${ready.length > 3 ? `<li>ほか${ready.length - 3}件</li>` : ''}</ul>
         <button class="primary" data-append>${icon('archive-restore')}${ready.length}件を追加</button>`;
-      preview.querySelector('button').onclick = () => {
+      const append = preview.querySelector('button');
+      append.onclick = async () => {
+        append.disabled = pick.disabled = true;
         try {
-          const add = missingStages(ready, store.list());
-          store.append(add);
+          const added = await withLibraryLock(store, () => {
+            const add = missingStages(ready, store.list());
+            store.append(add);
+            return add.length;
+          });
           box.close();
           refresh();
-          toast(`マイステージに${add.length}件追加しました`);
+          toast(`マイステージに${added}件追加しました`);
         } catch {
+          append.disabled = pick.disabled = false;
           feedback.textContent = '追加できませんでした。ブラウザの空き容量と保存設定を確認してください。';
         }
       };

@@ -1,0 +1,321 @@
+#inspect {
+  width: auto;
+  background: #e9f5ff;
+  color: #0063b8;
+  padding: 4px 10px;
+  font-size: 14px;
+  border-radius: 10px;
+}
+#inspect .icon {
+  width: 20px;
+  height: 20px;
+}
+@media (max-width: 480px) {
+  #inspect span {
+    display: none;
+  }
+  #inspect {
+    padding-inline: 7px;
+  }
+}
+.check-state,
+.check-stats,
+.check-stats span,
+.issue-list b,
+.check-pages {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.check-state {
+  color: #096749;
+  border-radius: 15px;
+  padding: 14px;
+  gap: 12px;
+  background: #e3fbef;
+}
+.check-state.review {
+  color: #8e4f00;
+  background: #fff3cf;
+}
+.check-state.blocked {
+  color: #b82d46;
+  background: #ffedf1;
+}
+.check-state strong {
+  font: 900 18px/1.5 var(--display);
+}
+.check-state .icon {
+  width: 30px;
+  height: 30px;
+}
+.check-course small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.6;
+  margin-top: 3px;
+}
+.check-stats {
+  font: 900 14px var(--display);
+  justify-content: space-around;
+  margin: 14px auto;
+}
+.check-stats .i-coins {
+  color: #c97700;
+}
+.check-stats .i-flag {
+  color: #147ec7;
+}
+.check-map {
+  height: clamp(54px, 11vw, 72px);
+  width: 100%;
+  border-radius: 12px;
+  background: linear-gradient(#d3eeff, #f0f9ff);
+}
+.check-course p {
+  font-size: 14px;
+  margin: 14px 0;
+}
+.issue-list {
+  display: grid;
+  gap: 10px;
+  scroll-margin: 16px;
+}
+.issue-list button {
+  white-space: normal;
+  padding: 12px;
+  gap: 10px;
+  text-align: left;
+}
+.issue-list span {
+  flex: 1;
+}
+.issue-list strong {
+  font-size: 16px;
+  line-height: 1.4;
+}
+.issue-list canvas {
+  width: 46px;
+  height: 46px;
+  background: var(--ice);
+  border-radius: 12px;
+}
+.issue-list small {
+  font-weight: 700;
+  font-family: inherit;
+  color: var(--muted);
+}
+.issue-list b {
+  margin-top: 6px;
+  color: #066ac8;
+  font-size: 12px;
+}
+.issue-list .i-chevron-right {
+  color: var(--blue);
+}
+.check-pages {
+  justify-content: center;
+  margin: 14px auto;
+  font-size: 14px;
+  gap: 18px;
+}
+@media (max-width: 380px) {
+  .issue-list button {
+    padding: 9px;
+    gap: 6px;
+  }
+  .issue-list canvas {
+    width: 36px;
+    height: 36px;
+  }
+  .issue-list strong {
+    font-size: 14px;
+  }
+  .issue-list .i-chevron-right {
+    width: 16px;
+  }
+  .check-state {
+    gap: 8px;
+    padding: 10px;
+  }
+  .check-state strong {
+    font-size: 16px;
+  }
+  .check-stats {
+    font-size: 13px;
+  }
+  .check-course .actions button {
+    padding-inline: 5px;
+  }
+}
+
+.stage-brief {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--ice);
+  border-radius: 16px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.stage-brief img {
+  height: 84px;
+  width: 32%;
+  object-fit: cover;
+  border-radius: 14px;
+}
+.stage-brief div {
+  padding: 8px 10px 8px 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stage-brief strong {
+  font: 900 17px/1.45 var(--display);
+}
+.stage-brief small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.card-entry {
+  width: 100%;
+  border-color: #a4d6ff;
+  color: #0662b4;
+  background: #e9f6ff;
+  min-height: 54px;
+  font-size: 17px;
+}
+.received [data-change-card] {
+  font-size: 14px;
+  width: 100%;
+  color: var(--muted);
+}
+.card-modal header {
+  margin-bottom: 12px;
+}
+.card-picture {
+  display: grid;
+  place-items: center;
+  margin: 0 auto;
+  width: min(100%, 43dvh);
+  aspect-ratio: 4/5;
+  border-radius: 16px;
+  background: var(--ice);
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+}
+.card-picture img {
+  width: 100%;
+}
+.card-options label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  margin-top: 12px;
+  font-size: 14px;
+  min-height: 32px;
+}
+.card-options input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--blue);
+}
+.card-options p {
+  font-size: 14px;
+}
+.card-options .actions {
+  margin: 12px 0 4px;
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .modal.card-modal {
+    width: min(94vw, 680px);
+    padding: 12px 18px;
+  }
+  .card-view {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+  }
+  .card-modal header {
+    margin-bottom: 6px;
+  }
+  .card-picture {
+    width: 47dvh;
+    flex: none;
+  }
+  .card-options label {
+    margin-top: 0;
+  }
+  .card-options button {
+    font-size: 14px;
+  }
+}
+@media (max-width: 380px) {
+  .card-entry {
+    font-size: 15px;
+    min-height: 48px;
+  }
+  .stage-brief {
+    gap: 9px;
+  }
+  .stage-brief strong {
+    font-size: 15px;
+  }
+  .stage-brief small {
+    font-size: 12px;
+  }
+}
+.modal:has([data-make-card]) .share-code {
+  height: 72px;
+}
+.bonus-link {
+  display: flex;
+  gap: 12px;
+  padding: 8px;
+  width: 100%;
+  margin-top: 20px;
+  text-align: left;
+  font-size: 16px;
+  color: var(--ink);
+  white-space: normal;
+}
+.bonus-link img {
+  width: 28%;
+  height: 55px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.bonus-link span {
+  flex: 1;
+}
+.bonus-link small {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 3px;
+  color: var(--blue);
+}
+.bonus-card {
+  height: min(44dvh, 310px);
+  max-width: 100%;
+  margin-inline: auto;
+  object-fit: contain;
+}
+.received a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #0567bc;
+  font: 900 14px var(--display);
+  padding: 12px;
+}
+@media (max-width: 360px) {
+  .bonus-link {
+    font-size: 14px;
+    gap: 5px;
+  }
+}

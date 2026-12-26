@@ -22,6 +22,7 @@ try {
     await page.locator('#reset').click();
     await page.locator('[data-ok]').click();
     await page.locator('#save').click();
+    await page.locator('#save:enabled:not(.unsaved)').waitFor();
     const stage = await page.evaluate(() => JSON.parse(localStorage.getItem('jomaker.stages.v1'))[0].data);
     assert.equal(stage.objects.filter(o => o.type === 'ground').length, width, 'reset must save a floor matching the current width');
     assert.equal(stage.height, height);
@@ -31,6 +32,7 @@ try {
     assert.ok(stage.objects.every(o => o.x < width && o.y < height));
     await page.locator('#undo').click();
     await page.locator('#save').click();
+    await page.locator('#save:enabled:not(.unsaved)').waitFor();
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('jomaker.stages.v1'))[0].data.objects), [{ type: 'coin', x: 4, y: 2 }]);
   }
   await page.evaluate(async () => {

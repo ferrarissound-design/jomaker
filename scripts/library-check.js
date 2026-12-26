@@ -68,6 +68,7 @@ try {
   await page.fill('#name', '空の旅');
   await tap('#back');
   await tap('[data-save-leave]');
+  await page.locator('.saved').nth(1).waitFor();
   assert.deepEqual(await page.locator('.saved strong').allTextContents(), ['空の旅', title]);
   assert.equal(await page.locator('.recovery').count(), 0);
   await page.locator('[data-share]').first().tap();
@@ -101,6 +102,7 @@ try {
   assert.equal(await other.locator('[data-append]').count(), 0);
   await input.setInputFiles(await file.path());
   await other.tap('[data-append]');
+  await other.locator('.saved').nth(2).waitFor();
   assert.deepEqual(await other.locator('.saved strong').allTextContents(), ['空の旅', title, '制作中']);
   await other.tap('#backup');
   await input.setInputFiles(await file.path());
