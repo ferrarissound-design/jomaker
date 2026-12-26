@@ -72,11 +72,13 @@ export function partSettings(editor, x, y, changed) {
     return;
   }
   const current = { ...defaultPropsFor(object.type), ...object.props };
-  if (object.type === 'cannon' && object.props?.direction == null) current.direction = 'right';
+  // Legacy enemies and cannons face right. New parts store an explicit direction.
+  if ('direction' in current && object.props?.direction == null) current.direction = 'right';
   const box = settings(PARTS[object.type][1] + 'の調整', fields[object.type], () => {
     const props = { ...current };
     for (const el of box.querySelectorAll('[name]'))
       props[el.name] = el.type === 'number' ? Number(el.value) : el.value;
+    if (Object.keys(props).every((key) => props[key] === current[key])) return;
     const copy = structuredClone(editor.stage);
     copy.objects.find((o) => o.x === x && o.y === y).props = props;
     validateStage(copy);

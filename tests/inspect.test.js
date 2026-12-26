@@ -116,6 +116,51 @@ test('spawn hazards include the start and each recovery flag, not a low but safe
   }
 });
 
+test('spikes anywhere before the first landing warn for starts and checkpoints', () => {
+  const editor = new StageEditor(createStage());
+  editor.place('start', 2, 9);
+  editor.place('checkpoint', 6, 7);
+  for (const x of [2, 6]) editor.place('spike', x, 11);
+  editor.place('coin', 6, 9);
+  const issues = inspectCourse(editor.stage);
+  assert.deepEqual(
+    issues.map((i) => [i.code, i.type, i.x, i.y]),
+    [
+      ['spawn-spike', 'start', 2, 9],
+      ['spawn-spike', 'checkpoint', 6, 7],
+    ],
+  );
+  for (const issue of issues) {
+    const game = new GameEngine(editor.stage);
+    if (issue.type === 'checkpoint') {
+      game.checkpoint = { x: issue.x, y: issue.y };
+      game.reset(false);
+    }
+    game.step(0.5, { left: false, right: false, jump: false });
+    assert.ok(game.deaths > 0);
+  }
+  editor.place('platform', 2, 10);
+  editor.place('juracore', 6, 10);
+  assert.deepEqual(codes(editor.stage), []);
+});
+
+test('a moving platform cannot rescue a spawn through the floor or a wall', () => {
+  const editor = new StageEditor(createStage());
+  editor.place('erase', 2, 12);
+  editor.place('movingPlatform', 4, 12);
+  assert.deepEqual(codes(editor.stage), ['unsafe-spawn']);
+  const game = new GameEngine(editor.stage);
+  game.step(0.75, { left: false, right: false, jump: false });
+  assert.ok(game.deaths > 0);
+  editor.place('erase', 3, 12);
+  assert.deepEqual(codes(editor.stage), []);
+
+  const vertical = course({ type: 'movingPlatform', x: 2, y: 9, props: { axis: 'y', distance: 4 } });
+  vertical.objects = vertical.objects.filter((o) => o.x !== 2 || o.y !== 12);
+  vertical.objects.push({ type: 'block', x: 2, y: 10 });
+  assert.deepEqual(codes(vertical), ['unsafe-spawn']);
+});
+
 test('springs, cannons, platforms and working warps can save an airborne spawn', () => {
   for (const objects of [
     [{ type: 'spring', x: 2, y: 12 }],

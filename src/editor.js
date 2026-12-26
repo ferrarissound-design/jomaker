@@ -235,7 +235,16 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       b.setAttribute('aria-pressed', b.dataset.group === group);
     const refit = (view.category === 'セット') !== (group === 'セット');
     view.category = group;
-    if (refit) resize();
+    if (refit) {
+      // Fitting the stamp preview may clamp the camera, even to zero on
+      // short courses. Restore its original position unless the user panned.
+      const x = view.x;
+      const right = maxX();
+      resize();
+      if (group === 'セット') view.beforeStampsX = x;
+      else if (x === clamp(view.beforeStampsX, right)) scroll(view.beforeStampsX, view.y);
+      else if (x > 0 && right - x < 1) scroll(maxX(), view.y);
+    }
     const items = categories[group];
     for (const b of palette.children) b.hidden = !items.includes(b.dataset.tool);
     if (!items.includes(view.tool) && (!tools[view.tool] || (refit && group === 'セット'))) select(items[0]);
@@ -413,9 +422,8 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
         y: clamp(p.y, editor.stage.height - 1),
       });
   }
-  function finishSelection(e) {
+  function finishSelection(e, commit) {
     const { action, anchor } = pointer;
-    const commit = e.type === 'pointerup';
     if (commit) dragSelection(e);
     const { box } = pointer;
     const target = preview?.target;
@@ -430,8 +438,6 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       return;
     }
     if (!armed && cell(e).x === anchor.x && cell(e).y === anchor.y) return;
-    const r = canvas.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return;
     applySelection(action, target);
   }
   let pin = null;
@@ -495,11 +501,13 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       update();
     });
   $('#play').onclick = () => ($('#to-goal').disabled ? inspect() : play());
-  $('#save').onclick = () => {
-    const message = save();
+  $('#save').onclick = async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    const message = await save();
+    button.disabled = false;
     if (message) {
-      dirty = false;
-      refresh();
+      update();
       playSaveSfx();
       toast(message);
     }
@@ -569,6 +577,10 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       e.preventDefault();
     }
   };
+  function onCanvas(e) {
+    const r = canvas.getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
+  }
   const cell = (e) => {
     const r = canvas.getBoundingClientRect();
     return {
@@ -650,6 +662,12 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       return;
     }
     if (pointer.id !== e.pointerId) return;
+    // Pointer capture also delivers moves over the toolbar and palette.
+    // Break the stroke so re-entry cannot paint across an unseen area.
+    if (pointer.tool !== 'pan' && !onCanvas(e)) {
+      pointer.last = selected = preview = lastPaint = null;
+      return;
+    }
     pointer.last = e;
     if (STAMPS[pointer.tool]) {
       showStamp(cell(e));
@@ -678,13 +696,12 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
   };
   function finish(e) {
     if (!pointer || pointer.id !== e.pointerId) return;
+    const commit = e.type === 'pointerup' && onCanvas(e);
     const stamp = STAMPS[pointer.tool];
     if (stamp) {
       pointer = preview = null;
       canvas.style.cursor = '';
-      if (e.type !== 'pointerup') return;
-      const r = canvas.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return;
+      if (!commit) return;
       const error = placeStamp(editor, stamp, cell(e));
       if (error) return toast(error);
       playPlaceSfx();
@@ -692,12 +709,12 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       return;
     }
     if (pointer.tool === 'select') {
-      finishSelection(e);
+      finishSelection(e, commit);
       return;
     }
     if (pointer.tool === 'practice') {
       pointer = null;
-      if (e.type === 'pointerup') {
+      if (commit) {
         const p = cell(e);
         if (empty(p)) {
           play(p);
@@ -706,7 +723,7 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       return;
     }
     if (pointer.tool !== 'pan') {
-      if (pointer.single && e.type === 'pointerup') {
+      if (pointer.single && commit) {
         const p = cell(e);
         if (editor.strokePlace(pointer.tool, p.x, p.y)) playPlaceSfx();
       }
@@ -745,7 +762,11 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       );
   };
   const shortcuts = (e) => {
-    if (e.target === name || $('dialog[open]') || e.isComposing) return;
+    if ($('dialog[open]') || e.isComposing) return;
+    if (e.target === name) {
+      if (!(e.ctrlKey || e.metaKey) || e.code !== 'KeyS') return;
+      name.blur();
+    }
     if (e.code === 'Escape' && (selection || pointer)) {
       e.preventDefault();
       if (pointer) cancelGesture();

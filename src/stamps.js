@@ -76,13 +76,22 @@ export function placeStamp(editor, template, anchor) {
   const { parts, error } = stampPreview(editor.stage, template, anchor);
   if (error) return error;
   const objects = [...editor.stage.objects];
-  if (parts.some((o) => o.type === 'warp')) {
-    // Appending a pair must not reroute the last automatic warp in an
-    // existing cycle. Pin just that link before adding the two new ones.
+  const added = new Set(parts.filter((o) => o.type === 'warp').map(key));
+  if (added.size) {
+    // A deleted target falls back to the next warp just like an automatic
+    // link. Preserve that route if the pair changes the cycle or reuses a cell.
     const portals = objects.filter((o) => o.type === 'warp');
-    const last = portals.at(-1);
-    if (portals.length > 1 && !last.props?.target) {
-      objects[objects.indexOf(last)] = { ...last, props: { ...last.props, target: key(portals[0]) } };
+    if (portals.length > 1) {
+      const last = portals.at(-1);
+      const wrap = !portals.some((o) => key(o) === last.props?.target);
+      let next = 0;
+      objects.forEach((o, index) => {
+        if (o.type !== 'warp') return;
+        next = (next + 1) % portals.length;
+        if ((o === last && wrap) || added.has(o.props?.target)) {
+          objects[index] = { ...o, props: { ...o.props, target: key(portals[next]) } };
+        }
+      });
     }
   }
   objects.push(...parts);

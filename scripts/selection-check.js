@@ -51,6 +51,7 @@ async function check(width, height, mobile) {
   };
   const save = async () => {
     await click('#save');
+    await page.locator('#save:enabled:not(.unsaved)').waitFor();
     return page.evaluate(() => JSON.parse(localStorage.getItem('jomaker.stages.v1'))[0].data);
   };
   const coins = async () => (await save()).objects.filter((o) => o.type === 'coin').map((o) => o.x);

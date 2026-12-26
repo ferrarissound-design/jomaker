@@ -49,7 +49,7 @@ async function check(width, height, touch) {
   };
   const save = async () => {
     await click('#save');
-    await $('#save:not(.unsaved)').waitFor();
+    await $('#save:enabled:not(.unsaved)').waitFor();
     return page.evaluate(() => JSON.parse(localStorage.getItem('jomaker.stages.v1'))[0].data);
   };
   await page.goto(process.env.PLAY_URL || 'http://localhost:5173/');
@@ -66,10 +66,22 @@ async function check(width, height, touch) {
   assert.deepEqual(await save(), original);
   await tap(1, 11);
   assert.deepEqual(await save(), original);
-  await press(4, 10);
+  const origin = await cell(4, 10);
   const dest = await cell(5, 11);
-  if (touch) await touchEvent('touchMove', [dest]);
-  else await page.mouse.move(dest.x, dest.y, { steps: 4 });
+  await press(4, 10);
+  if (touch) {
+    // A one-event fling can suppress the next tap in Chromium. Drag across
+    // frames like a finger, keeping the save tap immediately after release.
+    for (let step = 1; step <= 5; step++) {
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      await touchEvent('touchMove', [
+        {
+          x: origin.x + ((dest.x - origin.x) * step) / 5,
+          y: origin.y + ((dest.y - origin.y) * step) / 5,
+        },
+      ]);
+    }
+  } else await page.mouse.move(dest.x, dest.y, { steps: 4 });
   assert.ok(await $('#undo').isDisabled());
   await release();
   // Distinguish a failed drop from a failed save. A touch gesture can still be
@@ -107,6 +119,24 @@ async function check(width, height, touch) {
   await click('[data-tool="erase"]');
   await tap(3, 11);
   assert.equal((await save()).objects.filter((o) => o.type === 'coin').length, 4);
+  // Leaving the zoomed-out palette must keep the last column in view.
+  await $('#scroll').press('End');
+  for (const category of ['セット', 'すべて']) {
+    await click(`[data-group="${category}"]`);
+    const edge = await $('.track .window').evaluate(
+      (w) => parseFloat(w.style.left) + parseFloat(w.style.width),
+    );
+    assert.ok(Math.abs(edge - 100) < 0.1, category + ' lost the right edge');
+  }
+  await $('#scroll').press('ArrowLeft');
+  const nearEnd = await $('#scroll').inputValue();
+  await click('[data-group="セット"]');
+  await click('[data-group="すべて"]');
+  assert.equal(await $('#scroll').inputValue(), nearEnd);
+  await click('[data-group="セット"]');
+  await $('#scroll').press('Home');
+  await click('[data-group="すべて"]');
+  assert.equal(await $('#scroll').inputValue(), '0', 'preserve a pan made while placing sets');
   assert.deepEqual(errors, []);
   await page.context().close();
   console.log('Set palette passed at ' + width + ' × ' + height);

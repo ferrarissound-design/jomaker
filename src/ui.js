@@ -245,11 +245,20 @@ export function importStage(onSave, onPlay, shared = null) {
   const area = box.querySelector('textarea');
   const actions = [...box.querySelectorAll('.actions button')];
   let ready = shared;
-  let busy = false;
-  function loading(value) {
-    busy = value;
-    bonus.disabled = read.disabled = area.disabled = value;
-    for (const button of actions) button.disabled = value;
+  let pending = null;
+  function setPending(request) {
+    pending = request;
+    const busy = Boolean(request);
+    bonus.disabled = read.disabled = area.disabled = busy;
+    for (const button of actions) button.disabled = busy;
+  }
+  function chooseAgain() {
+    feedback.textContent = '';
+    ready = null;
+    received.hidden = true;
+    received.replaceChildren();
+    bonus.hidden = fields.hidden = false;
+    read.focus();
   }
   function present(stage, sample = false) {
     ready = stage;
@@ -261,18 +270,15 @@ export function importStage(onSave, onPlay, shared = null) {
       : `<p>ステージが届きました！</p>${stageBrief(stage)}`;
     received.innerHTML = `${info}
       ${shared ? '' : '<button data-change-card>別のステージを選ぶ</button>'}`;
-    if (!shared)
-      received.querySelector('button').onclick = () => {
-        feedback.textContent = '';
-        ready = null;
-        received.hidden = true;
-        bonus.hidden = fields.hidden = false;
-        read.focus();
-      };
+    if (!shared) received.querySelector('button').onclick = chooseAgain;
   }
   async function fromFile(file, sample = false) {
-    if ((!file && !sample) || busy) return;
-    loading(true);
+    if ((!file && !sample) || pending === 'action') return;
+    // A new drop or paste supersedes even an unfinished read. Only the
+    // latest request may show its result and enable the save/play buttons.
+    const request = Symbol('card');
+    if (ready) chooseAgain();
+    setPending(request);
     feedback.textContent = 'カードを読み込んでいます…';
     try {
       const { readStageFile } = await import('./card-png.js');
@@ -282,13 +288,13 @@ export function importStage(onSave, onPlay, shared = null) {
         file = await response.blob();
       }
       const stage = await readStageFile(file);
-      if (!box.open) return;
+      if (!box.open || pending !== request) return;
       feedback.textContent = '';
       present(stage, sample);
     } catch (e) {
-      feedback.textContent = e.message;
+      if (pending === request) feedback.textContent = e.message;
     } finally {
-      loading(false);
+      if (pending === request) setPending(null);
     }
   }
   if (shared) present(shared);
@@ -306,29 +312,29 @@ export function importStage(onSave, onPlay, shared = null) {
     box.addEventListener('drop', (e) => {
       if (!e.dataTransfer.files.length) return;
       e.preventDefault();
-      if (!ready) fromFile(e.dataTransfer.files[0]);
+      fromFile(e.dataTransfer.files[0]);
     });
     box.addEventListener('paste', (e) => {
       const file = e.clipboardData?.files[0];
-      if (!file || ready) return;
+      if (!file) return;
       e.preventDefault();
       fromFile(file);
     });
   }
   async function perform(fn) {
-    if (busy) return;
+    if (pending) return;
     const text = area.value.trim();
-    loading(true);
+    setPending('action');
     try {
       const pos = text.indexOf('#stage=');
       const stage = ready ?? (pos >= 0 ? await readLink(text.slice(pos)) : decodeStage(text));
       if (!box.open) return;
-      fn(stage);
+      await fn(stage);
       box.close();
     } catch (e) {
       feedback.textContent = e.message;
     } finally {
-      loading(false);
+      setPending(null);
     }
   }
   box.querySelector('[data-import]').onclick = () => perform(onSave);

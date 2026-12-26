@@ -79,7 +79,40 @@ try {
   assert.equal(await player.textContent('.received strong'), stage.name);
   await fits(player);
   await player.tap('[data-change-card]');
-  await input.setInputFiles(path);
+  // A new card can replace a preview without first pressing "change".
+  const files = await player.evaluateHandle(async (stage) => {
+    const { makeStageFile } = await import('./src/card-png.js');
+    const bonus = await (await fetch('./stages/bonus.png')).blob();
+    return {
+      bonus: new File([bonus], 'bonus.png', { type: 'image/png' }),
+      bad: new File(['broken'], 'bad.png', { type: 'image/png' }),
+      mine: await makeStageFile(document.createElement('canvas'), stage),
+    };
+  }, stage);
+  const send = (...names) =>
+    player.locator('dialog[open]').evaluate(
+      (box, { files, names }) => {
+        for (const name of names) {
+          const transfer = new DataTransfer();
+          transfer.items.add(files[name]);
+          if (name === 'bad') box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer }));
+          else box.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer }));
+        }
+      },
+      { files, names },
+    );
+  await send('mine');
+  await player.waitForSelector('.received strong');
+  await send('bonus');
+  await player.waitForSelector('.received strong:text-is("虹のしかけ大行進")');
+  await send('bad');
+  await player.waitForSelector('.feedback:text-is("PNG形式のステージカードを選んでください。")');
+  assert.ok(await player.isHidden('.received'));
+  assert.equal(await player.evaluate(() => localStorage.getItem('jomaker.stages.v1')), null);
+  // Two drops within the same task must save only the most recent stage.
+  await send('bonus', 'mine');
+  await player.waitForSelector('.received strong');
+  assert.equal(await player.textContent('.received strong'), stage.name);
   await player.tap('[data-import]');
   await player.waitForSelector('.saved');
   assert.deepEqual(

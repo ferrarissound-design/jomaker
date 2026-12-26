@@ -79,6 +79,33 @@ test('a portal pair preserves the prior automatic cycle and can be moved with it
   validateStage(editor.stage);
 });
 
+test('a new pair preserves fallback routes after deleting warp destinations', () => {
+  const editor = new StageEditor(createStage());
+  for (const x of [4, 5, 7, 15]) editor.place('warp', x, 11);
+  const portals = editor.stage.objects.filter((o) => o.type === 'warp');
+  portals[0].props.target = '7,11';
+  portals[1].props.target = '15,11';
+  editor.place('erase', 7, 11);
+  editor.place('erase', 15, 11);
+  const before = structuredClone(editor.stage);
+  function routes() {
+    const game = new GameEngine(editor.stage);
+    return game.warps.map((portal) => {
+      game.warpCooldown = 0;
+      assert.ok(game.useWarp(portal));
+      return game.warpLockKey;
+    });
+  }
+  assert.deepEqual(routes(), ['5,11', '4,11']);
+  // One end reuses a deleted destination, and the other follows the last warp.
+  assert.equal(placeStamp(editor, STAMPS['stamp-warp'], anchor), '');
+  assert.deepEqual(routes(), ['5,11', '4,11', '11,11', '7,11']);
+  editor.undo();
+  assert.deepEqual(editor.stage, before);
+  editor.redo();
+  assert.deepEqual(routes(), ['5,11', '4,11', '11,11', '7,11']);
+});
+
 // Drive the actual player across an otherwise plain floor. Every set must be
 // passable and all of its coins collectible without editing individual tiles.
 test('all nine sets work on flat ground and allow an all-coin no-miss clear', () => {

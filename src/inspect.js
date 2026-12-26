@@ -25,34 +25,40 @@ function goalLocation(stage, columns) {
   return empty ?? { type: 'goal', x, y: floorLevel };
 }
 
-// This checks the layout, not whether a player can reach every tile. Count
-// possible landings and ways out of a fall, including the sweep of a platform.
-function landingDepth(stage, warps, hasEnemies) {
-  const depth = Array(stage.width).fill(-1);
-  const support = new Set([
-    ...floors,
-    'spring',
-    'cannon',
-    'door',
-    'goal',
-    'switchBlock',
-    'timerBlock',
-    'pressureBlock',
-  ]);
+// Check possible landings, leaving the exact timing to a test play. At
+// respawn the same solids that support the player also stop moving platforms.
+function possibleLandings(stage, columns, warps, hasEnemies) {
+  const solid = new Set([...floors, 'door', 'switchBlock', 'timerBlock', 'pressureBlock']);
+  if (hasEnemies) solid.add('enemyDoor');
+  const support = new Set([...solid, 'spring', 'cannon', 'goal', 'movingPlatform']);
   if (warps.length > 1) support.add('warp');
-  if (hasEnemies) support.add('enemyDoor');
+  const landing = Array.from({ length: stage.width }, () => []);
   for (const { type, x, y, props } of stage.objects) {
-    if (support.has(type)) depth[x] = Math.max(depth[x], y);
+    if (support.has(type)) landing[x][y] = true;
     if (type !== 'movingPlatform') continue;
     const distance = Math.ceil(props?.distance ?? PART_DEFAULTS.movingPlatform.distance);
     const horizontal = props?.axis !== 'y';
-    const reach = horizontal ? distance : 0;
-    const bottom = horizontal ? y : y + distance;
-    for (let i = Math.max(0, x - reach); i <= Math.min(stage.width - 1, x + reach); i++) {
-      depth[i] = Math.max(depth[i], bottom);
+    for (const direction of [-1, 1]) {
+      for (let step = 1; step <= distance; step++) {
+        const col = horizontal ? x + step * direction : x;
+        const row = horizontal ? y : y + step * direction;
+        if (!columns[col] || row < 0 || row >= stage.height || solid.has(columns[col][row])) break;
+        landing[col][row] = true;
+      }
     }
   }
-  return depth;
+  return landing;
+}
+
+function spawnHazard({ x, y }, columns, landing, height) {
+  let protectedByCore = false;
+  for (let row = y + 1; row < height; row++) {
+    const type = columns[x][row];
+    if (type === 'juracore') protectedByCore = true;
+    if (type === 'spike' && !protectedByCore) return 'spawn-spike';
+    if (landing[x][row]) return null;
+  }
+  return 'unsafe-spawn';
 }
 
 export function inspectCourse(stage) {
@@ -79,13 +85,14 @@ export function inspectCourse(stage) {
 
   const warps = byType.warp ?? [];
   const hasEnemies = Boolean(byType.enemy || byType.flyingEnemy || byType.trikeEnemy);
-  const depth = landingDepth(stage, warps, hasEnemies);
+  const landing = possibleLandings(stage, columns, warps, hasEnemies);
   for (const spawn of [{ ...stage.playerStart, type: 'start' }, ...(byType.checkpoint ?? [])]) {
     const name = spawn.type === 'start' ? 'スタート' : 'チェックの旗';
-    if (columns[spawn.x][spawn.y + 1] === 'spike') {
-      add(spawn, 'spawn-spike', name + 'の下にトゲ', 'すぐにトゲに当たりそう。旗かトゲを移してみよう。');
-    } else if (depth[spawn.x] < spawn.y) {
-      add(spawn, 'unsafe-spawn', name + 'の下に穴', 'そのままだと落ちそう。下に足場を置いてみよう。');
+    const hazard = spawnHazard(spawn, columns, landing, stage.height);
+    if (hazard === 'spawn-spike') {
+      add(spawn, hazard, name + 'の下にトゲ', '落ちるとトゲに当たりそう。旗かトゲを移してみよう。');
+    } else if (hazard) {
+      add(spawn, hazard, name + 'の下に穴', 'そのままだと落ちそう。下に足場を置いてみよう。');
     }
   }
 

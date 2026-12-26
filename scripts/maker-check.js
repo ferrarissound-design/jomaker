@@ -113,6 +113,7 @@ async function check(width, height, mobile) {
   await click('[data-restore]');
   assert.equal(await $('#name').inputValue(), name);
   await click('#save');
+  await $('#save:enabled:not(.unsaved)').waitFor();
   assert.equal(await page.evaluate(() => localStorage.getItem('jomaker.draft.v1')), null);
   const [original] = await stages();
   assert.equal(original.data.background, 'classic');
@@ -132,6 +133,7 @@ async function check(width, height, mobile) {
   assert.equal((await stages()).length, 1);
   await $('.share-code').fill(code);
   await click('[data-import]');
+  await $('.saved').nth(1).waitFor();
   const saved = await stages();
   assert.equal(saved.length, 2);
   assert.notEqual(saved[0].id, saved[1].id);
@@ -143,7 +145,61 @@ async function check(width, height, mobile) {
   console.log(`Maker UI passed: ${width}×${height}`);
 }
 
+async function checkEditorGestures() {
+  const page = await browser.newPage({ viewport: { width: 568, height: 320 }, reducedMotion: 'reduce' });
+  const $ = (selector) => page.locator(selector);
+  await page.goto('http://localhost:5173');
+  const original = await page.evaluate(async () => {
+    const { createStage, StageStore } = await import('./src/stage.js');
+    const stage = createStage();
+    stage.objects.push(
+      { type: 'enemy', x: 4, y: 11 },
+      { type: 'trikeEnemy', x: 5, y: 11 },
+      { type: 'cannon', x: 6, y: 11 },
+      { type: 'enemy', x: 7, y: 11, props: { direction: 'left' } },
+      { type: 'coin', x: 8, y: 8 },
+    );
+    new StageStore().save(stage);
+    return stage;
+  });
+  await page.reload();
+  await $('[data-edit]').click();
+  const r = await $('.viewport canvas').boundingBox();
+  const size = r.width / 80 / (await $('.track .window').evaluate((w) => parseFloat(w.style.width) / 100));
+  const x = (col) => r.x + (col + 0.5) * size;
+  const y = (row) => r.y + r.height - (13.5 - row) * size;
+  assert.ok(y(8) < r.y && y(8) >= 0, 'the hidden coin must be behind the toolbar');
+  for (const tool of ['goal', 'start', 'erase', 'practice']) {
+    await $(`[data-tool="${tool}"]`).click();
+    const col = tool === 'practice' ? 9 : 8;
+    await page.mouse.move(x(col), y(11));
+    await page.mouse.down();
+    await page.mouse.move(x(col), y(8));
+    await page.mouse.up();
+    assert.ok(await $('#undo').isDisabled(), tool + ' changed the course outside the canvas');
+  }
+  await $('[data-tool="configure"]').click();
+  for (const col of [4, 5, 6, 7]) {
+    await page.mouse.click(x(col), y(11));
+    assert.equal(await $('select[name="direction"]').inputValue(), col === 7 ? 'left' : 'right');
+    await $('[data-apply]').click();
+    assert.ok(await $('#undo').isDisabled(), 'confirming unchanged settings must preserve the original data');
+  }
+  for (const shortcut of ['Control+s', 'Meta+s']) {
+    const name = '編集しながら保存 ' + shortcut;
+    await $('#name').fill(name);
+    await $('#name').press(shortcut);
+    await $('#save:enabled:not(.unsaved)').waitFor();
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('jomaker.stages.v1'))[0].data);
+    assert.deepEqual(saved, { ...original, name });
+    assert.ok(await $('#undo').isEnabled());
+  }
+  await page.context().close();
+  console.log('Editor off-canvas gestures, legacy directions and title shortcuts passed');
+}
+
 try {
+  await checkEditorGestures();
   await check(390, 844, true);
   await check(844, 390, true);
   await check(1280, 800, false);

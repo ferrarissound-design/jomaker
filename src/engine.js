@@ -291,8 +291,7 @@ export class GameEngine {
     });
 
     if (blocked) {
-      // Rendering uses timerGate > 0 to hide timer blocks. Keep a tiny positive
-      // value so a visible block can never be non-solid while restoration waits.
+      // Keep the timer active so the whole group retries together next tick.
       this.timerGate = Number.EPSILON;
       return;
     }
@@ -328,6 +327,9 @@ export class GameEngine {
     if (isPlayer && dx) {
       for (const crate of this.crates) {
         if (!overlaps(body, crate)) continue;
+        // A warp or crate respawn can start inside a crate. Only a side
+        // crossed during this step can push or displace the player.
+        if (dx > 0 ? startX + body.w > crate.x : startX < crate.x + crate.w) continue;
         const pushed = this.tryPushCrate(crate, dx);
         if (!pushed || overlaps(body, crate)) {
           body.x = dx > 0 ? crate.x - body.w : crate.x + crate.w;
@@ -375,7 +377,7 @@ export class GameEngine {
           body.y = crate.y - body.h;
           body.vy = 0;
           body.grounded = true;
-        } else if (body.vy < 0) {
+        } else if (body.vy < 0 && bottomBefore - body.h >= crate.y + crate.h) {
           body.y = crate.y + crate.h;
           body.vy = 0;
         }
@@ -444,9 +446,11 @@ export class GameEngine {
     return wall;
   }
 
-  // Resolve from the bottom up so falling crates can support each other.
+  // Resolve bottom up, including stacks resting on the player's head.
   moveCrates(dt) {
+    if (!this.crates.length) return;
     const ordered = [...this.crates].sort((a, b) => (b.y + b.h) - (a.y + a.h));
+    const supports = [this.player, ...ordered];
 
     for (const crate of ordered) {
       const bottomBefore = crate.y + crate.h;
@@ -468,7 +472,7 @@ export class GameEngine {
 
       if (!crate.grounded && crate.vy >= 0) {
         let support = null;
-        for (const other of this.crates) {
+        for (const other of supports) {
           if (other === crate) continue;
           const horizontal = crate.x < other.x + other.w && crate.x + crate.w > other.x;
           const crossedTop = bottomBefore <= other.y + 2 && crate.y + crate.h >= other.y;
@@ -835,6 +839,9 @@ export class GameEngine {
           p.vy = -850;
           p.grounded = false;
           p.platformKey = null;
+          // A spring consumes the ground jump, including its grace window.
+          this.coyote = 0;
+          this.buffer = 0;
           this.jumpCuttable = false;
         }
         continue;

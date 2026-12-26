@@ -1,3 +1,4 @@
+import { LibraryConflict, withLibraryLock } from './library-lock.js';
 import { StageEditor, StageStore } from './stage.js';
 import { confirmAction, safely, toast, dialog, icon, escapeHTML } from './ui.js';
 import { showHome } from './home.js';
@@ -27,6 +28,7 @@ function home(preferSaved) {
 function start(stage, { id = null, immediate = false, course = null, draft = null, revision = null } = {}) {
   const editor = new StageEditor(stage);
   const view = { x: 0, y: null, zoom: 1, tool: 'block', category: 'すべて', scroll: 0 };
+  let saving = false;
   let dirty = Boolean(draft),
     draftTimer = null,
     saveError = false;
@@ -59,6 +61,7 @@ function start(stage, { id = null, immediate = false, course = null, draft = nul
     lastDraft = null;
   }
   function leave() {
+    if (saving) return;
     if (!dirty) return home(Boolean(id));
     const box = dialog(
       '一覧に戻る',
@@ -70,11 +73,11 @@ function start(stage, { id = null, immediate = false, course = null, draft = nul
        </div>`,
     );
     box.querySelector('[data-cancel]').onclick = () => box.close();
-    box.querySelector('[data-save-leave]').onclick = () => {
+    box.querySelector('[data-save-leave]').onclick = async () => {
       box.close();
-      const message = save();
+      const message = await save();
       if (!message) return;
-      home(true);
+      if (!dirty) home(true);
       toast(message);
     };
     box.querySelector('[data-keep]').onclick = () => {
@@ -93,20 +96,31 @@ function start(stage, { id = null, immediate = false, course = null, draft = nul
       home(Boolean(id));
     };
   }
-  function save() {
+  async function save() {
+    if (saving) return null;
+    saving = true;
     let row;
     try {
-      row = store.saveRow(editor.stage, id, revision);
-    } catch {
-      toast('保存できません。空き容量を確認するか、共有コードで控えを残してください');
+      // Don't mark edits made while waiting for another tab as saved.
+      const snapshot = structuredClone(editor.stage);
+      row = await withLibraryLock(store, () => store.saveRow(snapshot, id, revision));
+    } catch (error) {
+      toast(
+        error instanceof LibraryConflict
+          ? error.message
+          : '保存できません。保存設定と空き容量を確認し、共有コードで控えを残してください',
+      );
       return null;
+    } finally {
+      saving = false;
     }
     const copied = id && id !== row.id;
     clearDraft();
-    lastSaved = baseline();
+    lastSaved = JSON.stringify(row.data);
     id = row.id;
     revision = row.updatedAt;
-    dirty = false;
+    changed();
+    if (dirty) return '保存中に加えた変更があります。もう一度保存してください';
     return copied ? '元の作品が変わったため、別の作品として保存しました' : 'マイステージに保存しました';
   }
   function changed(inStroke = false) {
@@ -126,11 +140,13 @@ function start(stage, { id = null, immediate = false, course = null, draft = nul
     confirmAction(
       '下書きがあります',
       `「${previous.data.name}」をマイステージに別の作品として保存してから、編集を始めますか？`,
-      () => {
+      async () => {
         try {
-          store.checkDraft(previous);
-          store.save(previous.data);
-          store.clearDraft(previous.stageId, previous);
+          await withLibraryLock(store, () => {
+            store.checkDraft(previous);
+            store.save(previous.data);
+            store.clearDraft(previous.stageId, previous);
+          });
         } catch {
           toast('下書きを移せませんでした。下書きと空き容量を確認してください');
           return;
@@ -142,6 +158,7 @@ function start(stage, { id = null, immediate = false, course = null, draft = nul
     );
   }
   function play(from = null) {
+    if (saving) return;
     if (!editor.stage.objects.some((o) => o.type === 'goal')) {
       if (immediate) {
         immediate = false;

@@ -14,12 +14,15 @@ try {
     await page.locator('#name').fill(`Test ${name}`);await page.waitForFunction(expected=>JSON.parse(localStorage.getItem('jomaker.draft.v1'))?.data.name===expected,`Test ${name}`);await page.locator('#name').press('Tab');
     const bounds=await page.locator('.viewport canvas').boundingBox();
     await page.locator('[data-tool="goal"]').click();await page.mouse.move(bounds.x+80,bounds.y+100);await page.mouse.down();await page.mouse.move(bounds.x+240,bounds.y+100,{steps:5});await page.mouse.up();
-    assert.ok((await page.evaluate(async()=>{const {StageStore}=await import('/src/stage.js');document.querySelector('#save').click();return new StageStore().list()[0].data.objects.find(o=>o.type==='goal')?.x;}))>3,'goal drag must commit the release position');
+    await page.locator('#save').click();
+    await page.locator('#save:enabled:not(.unsaved)').waitFor();
+    assert.ok((await page.evaluate(async()=>{const {StageStore}=await import('/src/stage.js');return new StageStore().list()[0].data.objects.find(o=>o.type==='goal')?.x;}))>3,'goal drag must commit the release position');
     await page.locator('[data-tool="enemy"]').click();await page.mouse.click(bounds.x+220,bounds.y+bounds.height-70);
     await page.locator('#undo').click();await page.locator('#redo').click();
     await page.locator('[data-tool="pan"]').click();await page.mouse.move(bounds.x+width*.65,bounds.y+80);await page.mouse.down();await page.mouse.move(bounds.x+width*.3,bounds.y+80,{steps:10});await page.mouse.up();
     assert.ok(Number(await page.locator('#scroll').inputValue())>0);
     await page.locator('#save').click();
+    await page.locator('#save:enabled:not(.unsaved)').waitFor();
     await page.locator('#share').click();assert.match(await page.locator('.share-code').inputValue(),/^JO1\./);await page.locator('[data-close]').click();
     const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('jomaker.stages.v1')));assert.equal(stored.length,1);assert.ok(stored[0].data.objects.some(o=>o.type==='enemy'));
     await page.screenshot({path:`artifacts/${name}-editor.png`});
@@ -67,7 +70,9 @@ try {
       const editCanvas=await page.locator('.viewport canvas').boundingBox();await page.locator('[data-tool="block"]').click();await page.mouse.click(editCanvas.x+Math.min(180,editCanvas.width*.45),editCanvas.y+Math.min(150,editCanvas.height*.35));await page.waitForTimeout(1100);
       assert.match(await page.locator('#save').textContent(),/●/,'unsaved state must be visible');
       const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('jomaker.draft.v1')));assert.ok(draft?.data,'dirty editor must create a recovery draft');
-      await page.locator('#save').click();assert.equal(await page.evaluate(()=>localStorage.getItem('jomaker.draft.v1')),null,'manual save must clear recovery draft');
+      await page.locator('#save').click();
+      await page.locator('#save:enabled:not(.unsaved)').waitFor();
+      assert.equal(await page.evaluate(()=>localStorage.getItem('jomaker.draft.v1')),null,'manual save must clear recovery draft');
     }
     await page.locator('#back').click();await page.reload();await page.locator('[data-edit]').click();assert.equal(await page.locator('#name').inputValue(),`Test ${name}`);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.deepEqual(errors,[]);

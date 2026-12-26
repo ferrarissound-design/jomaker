@@ -205,6 +205,25 @@ export function drawPlayer(ctx, p, time, character = p.character) {
   ctx.restore();
 }
 
+// Canvas and WebGL must both wait for an occupied gate to become solid
+// again, even after its switch or pressure plate has been released.
+export function isPartHidden(o, key, game) {
+  if (!game) return false;
+  switch (o.type) {
+    case 'juracore': return game.collectedJuraCores.has(key);
+    case 'coin': return game.coins.has(key);
+    case 'key': return game.collectedKeys.has(key);
+    case 'door':
+    case 'breakable':
+    case 'switchBlock':
+    case 'pressureBlock':
+    case 'timerBlock':
+    case 'enemyDoor':
+      return !game.solids.has(key);
+    default: return false;
+  }
+}
+
 export function render(ctx, w, h, stage, camera, scale, editing, game, time, selected, cameraY = 0, character, ghost = null) {
   if (w <= 0 || h <= 0) return;
   ctx.clearRect(0, 0, w, h);
@@ -242,15 +261,7 @@ export function render(ctx, w, h, stage, camera, scale, editing, game, time, sel
     if (o.y * TILE < cameraY - TILE * 2 || o.y * TILE > cameraY + h / scale + TILE) continue;
     const key = `${o.x},${o.y}`;
     if (game && ['enemy', 'flyingEnemy', 'trikeEnemy', 'movingPlatform', 'crate'].includes(o.type)) continue;
-    if (o.type === 'juracore' && game?.collectedJuraCores?.has(key)) continue;
-    if (game?.coins.has(key) && o.type === 'coin') continue;
-    if (game?.collectedKeys.has(key) && o.type === 'key') continue;
-    if (game?.openedDoors.has(key) && o.type === 'door') continue;
-    if (game?.brokenBlocks.has(key) && o.type === 'breakable') continue;
-    if (game?.switchOn && o.type === 'switchBlock') continue;
-    if (game?.pressureActive && o.type === 'pressureBlock') continue;
-    if (game?.timerGate > 0 && o.type === 'timerBlock') continue;
-    if (game && o.type === 'enemyDoor' && game.enemies.length === 0) continue;
+    if (isPartHidden(o, key, game)) continue;
 
     const active =
       (o.type === 'checkpoint' && game?.checkpoint?.x === o.x && game?.checkpoint?.y === o.y) ||

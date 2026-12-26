@@ -1,4 +1,5 @@
 import { makeJuracore, updateJuracore, updatePowerAura } from './render3d-juracore.js';
+import { isPartHidden } from './render.js';
 import { makeStagePart } from './anime-stage-parts.js';
 import { makeAnimeEnemy, animateAnimeEnemy } from './anime-enemies-sprites.js';
 import { TILE, PARTS } from './stage.js';
@@ -262,24 +263,10 @@ export class ThreePlayRenderer {
     this.camera.updateProjectionMatrix();
   }
 
-  hidden(o, key, game) {
-    if (!game) return false;
-    if (o.type === 'juracore' && game.collectedJuraCores?.has(key)) return true;
-    if (o.type === 'coin' && game.coins.has(key)) return true;
-    if (o.type === 'key' && game.collectedKeys.has(key)) return true;
-    if (o.type === 'door' && game.openedDoors.has(key)) return true;
-    if (o.type === 'breakable' && game.brokenBlocks.has(key)) return true;
-    if (o.type === 'switchBlock' && game.switchOn) return true;
-    if (o.type === 'pressureBlock' && game.pressureActive) return true;
-    if (o.type === 'timerBlock' && game.timerGate > 0) return true;
-    if (o.type === 'enemyDoor' && game.enemies.length === 0) return true;
-    return false;
-  }
-
   updateStatic(game, time) {
     for (const entry of this.staticEntries) {
       const { o, key, node } = entry;
-      node.visible = !this.hidden(o, key, game);
+      node.visible = !isPartHidden(o, key, game);
       if (!node.visible) continue;
       if (node.userData.juracore) {
         node.position.y = this.stage.height - o.y - .5 + .045 * Math.sin(time * 3.2 + o.x * .17);
