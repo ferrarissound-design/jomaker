@@ -96,6 +96,9 @@ export function bindControls({ pause, isPaused }) {
     }
     if (isPaused() || !allowed.includes(e.code)) return;
     e.preventDefault();
+    // A held key can continue to auto-repeat through a pause or orientation
+    // change. Wait for a fresh press after the input state has been reset.
+    if (e.repeat && !keys.has(e.code)) return;
     if (!e.repeat && ['ArrowUp', 'KeyW', 'Space'].includes(e.code)) input.jump = true;
     keys.add(e.code);
     sync();

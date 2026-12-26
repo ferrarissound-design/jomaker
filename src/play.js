@@ -1,7 +1,9 @@
 import { app, character, escapeHTML, icon, soundButton, records } from './ui.js';
 import { TILE } from './stage.js';
+import { showReward } from './library.js';
 import { formatTime } from './records.js';
 import { GameEngine } from './engine.js';
+import { GhostRace } from './ghost.js';
 import { render } from './render.js';
 import { createPlayRenderer } from './render3d.js';
 import { bindControls } from './controls.js';
@@ -19,15 +21,17 @@ const cues = {
 const step = 1 / 120;
 const clamp = (x, max) => Math.max(0, Math.min(max, x));
 
-function clearResult(stage, game, total, practice) {
-  if (practice)
+function clearResult(stage, game, total, race) {
+  if (!race)
     return (
       '<div class="result-title">' +
       icon('flag') +
       'TEST CLEAR!</div><h2>テスト成功！</h2><p>途中から試したため、クリア記録は残りません。</p>'
     );
   const result = { time: game.elapsed, deaths: game.deaths, coins: game.coins.size };
-  const { record, saved, firstClear, newBest, improvement } = records.save(stage, result);
+  const outcome = records.save(stage, result);
+  const { record, saved, firstClear, newBest, improvement } = outcome;
+  const ghostNotice = race.finish(game, outcome);
   const title = firstClear
     ? 'はじめてのクリア！'
     : newBest
@@ -42,16 +46,19 @@ function clearResult(stage, game, total, practice) {
       <div>ミス<strong>${result.deaths}回</strong></div>
     </div>
     <p class="clear-badges">${result.deaths === 0 ? 'ノーミス達成！' : '次はノーミスに挑戦！'}${total > 0 ? (result.coins === total ? '　コイン全回収！' : '　全回収にも挑戦！') : ''}</p>
-    ${saved ? '' : '<p role="status">記録を保存できませんでした。</p>'}`;
+    ${saved ? '' : '<p role="status">記録を保存できませんでした。</p>'}
+    ${ghostNotice ? `<p role="status">${ghostNotice}</p>` : ''}`;
 }
 
-function createHud(stage, game, total) {
+function createHud(stage, game, total, race) {
   const has = (type) => stage.objects.some((o) => o.type === type);
   const stats = [
     ['timer', '⏱', () => formatTime(game.elapsed)],
     ['coins', '●', () => game.coins.size + '/' + total],
     ['rotate-ccw', 'ミス', () => game.deaths],
   ];
+  if (race)
+    stats.push(['ghost', '自己ベスト', () => (race.enabled && race.best ? formatTime(race.best.time) : '')]);
   if (has('key') || has('door')) stats.push(['key-round', 'カギ', () => game.keys]);
   if (has('switch')) stats.push(['blocks', '切替', () => (game.switchOn ? 'ON' : 'OFF')]);
   if (has('timerSwitch')) stats.push(['clock-3', '残り時間', () => game.timerGate.toFixed(1)]);
@@ -73,8 +80,10 @@ function createHud(stage, game, total) {
   };
 }
 
-export function showPlay({ stage, practice, edit, leave, next, immediate }) {
+export function showPlay({ stage, practice, edit, leave, next, immediate, featured }) {
   const game = new GameEngine(stage);
+  const race = practice ? null : new GhostRace(records.get(stage));
+  race?.start(game);
   const coins = stage.objects.filter((o) => o.type === 'coin').length;
   let paused = false,
     closed = false,
@@ -117,9 +126,10 @@ export function showPlay({ stage, practice, edit, leave, next, immediate }) {
   const $ = (s) => app.querySelector(s);
   const viewport = $('.viewport');
   let canvas = $('canvas');
-  const updateHud = createHud(stage, game, coins);
+  const updateHud = createHud(stage, game, coins, race);
   const controls = bindControls({ pause, isPaused: () => paused || game.clear });
   const pauseButton = $('#pause');
+  const touchControls = $('.controls');
   const action = (fn) => () => {
     if (!paused && !game.clear) pause(true);
     fn();
@@ -143,10 +153,13 @@ export function showPlay({ stage, practice, edit, leave, next, immediate }) {
       }
     }
     viewport.append(layer);
+    layer.querySelector('.primary').focus({ preventScroll: true });
   }
   function pause(value) {
     if (game.clear || closed) return;
     paused = value;
+    touchControls.inert = paused;
+    pauseButton.disabled = false;
     last = accumulator = 0;
     controls.clearInput();
     pauseButton.setAttribute('aria-pressed', paused);
@@ -162,6 +175,12 @@ export function showPlay({ stage, practice, edit, leave, next, immediate }) {
       'pause',
       '一時停止',
       `<h2>一時停止</h2><p>${escapeHTML(stage.name)}</p>
+      ${
+        race?.best
+          ? `<button id="ghost-toggle" aria-label="自己ベストのゴーストを表示" aria-pressed="${race.enabled}">
+        ${icon('ghost')}自己ベストのゴースト <b>${race.enabled ? 'ON' : 'OFF'}</b></button>`
+          : ''
+      }
       <div class="actions">
         <button class="primary" id="resume">${icon('play')}再開</button>
         <button id="pause-restart">${icon('rotate-ccw')}リトライ</button>
@@ -169,6 +188,14 @@ export function showPlay({ stage, practice, edit, leave, next, immediate }) {
         <button id="pause-home">${icon('house')}一覧へ</button>
       </div>`,
     );
+    const toggle = $('#ghost-toggle');
+    if (toggle)
+      toggle.onclick = () => {
+        race.toggle();
+        toggle.setAttribute('aria-pressed', race.enabled);
+        toggle.querySelector('b').textContent = race.enabled ? 'ON' : 'OFF';
+        updateHud();
+      };
     $('#resume').onclick = () => pause(false);
     $('#pause-restart').onclick = restart;
     $('#pause-edit').onclick = edit;
@@ -176,16 +203,19 @@ export function showPlay({ stage, practice, edit, leave, next, immediate }) {
   }
   function clear() {
     controls.clearInput();
+    touchControls.inert = true;
+    pauseButton.disabled = true;
     sound.stopBgm();
     overlay(
       'clear',
       'クリア結果',
-      `${clearResult(stage, game, coins, practice)}
+      `${clearResult(stage, game, coins, race)}<div class="reward"></div>
       <div class="actions">
       ${next ? '<button id="next" class="primary">次のステージ' + icon('arrow-right') + '</button>' : ''}
       <button id="again" class="${next ? '' : 'primary'}">もう一度</button>
       <button id="return">${editLabel}</button><button id="list">一覧へ</button></div>`,
     );
+    if (featured) showReward($('.clear-overlay .reward'), featured);
     if (next) $('#next').onclick = next;
     $('#again').onclick = restart;
     $('#return').onclick = edit;
@@ -194,6 +224,7 @@ export function showPlay({ stage, practice, edit, leave, next, immediate }) {
   function restart() {
     $('.clear-overlay')?.remove();
     game.reset();
+    race?.start(game);
     time = 0;
     cameraY = null;
     notice.textContent = '';
@@ -232,8 +263,9 @@ export function showPlay({ stage, practice, edit, leave, next, immediate }) {
     );
     if (cameraY == null || Math.abs(target - cameraY) > 4 * TILE) cameraY = target;
     else cameraY += (target - cameraY) * (1 - Math.exp(-dt * 9));
-    if (renderer) renderer.render(game, x, cameraY, scale, w, h, time);
-    else render(ctx, w, h, stage, x, scale, false, game, time, null, cameraY, character);
+    const ghost = race?.at(game.elapsed, game.player);
+    if (renderer) renderer.render(game, x, cameraY, scale, w, h, time, ghost);
+    else render(ctx, w, h, stage, x, scale, false, game, time, null, cameraY, character, ghost);
   }
 
   const notice = $('#notice');
@@ -250,6 +282,7 @@ export function showPlay({ stage, practice, edit, leave, next, immediate }) {
     const check = game.checkpoint;
     while (accumulator >= step && !game.clear) {
       game.step(step, controls.input);
+      race?.capture(game);
       controls.input.jump = false;
       accumulator -= step;
     }

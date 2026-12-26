@@ -391,43 +391,58 @@ export class ThreePlayRenderer {
     }
   }
 
-  updateDynamic(game, time) {
+  updatePlayerSprite(node, player, time) {
     // Anchor the visible feet to the collision body's bottom, not image center.
-    this.playerNode.position.set(
-      (game.player.x + game.player.w / 2) / TILE,
-      this.bodyBottom(game.player),
+    node.position.set(
+      (player.x + player.w / 2) / TILE,
+      this.bodyBottom(player),
       .42
     );
-    const playerFacing = game.player.vx < -.01 ? -1 : game.player.vx > .01 ? 1 : (game.player.facing ?? 1);
-    const playerRunning = game.player.grounded && Math.abs(game.player.vx) > 1;
+    const playerFacing = player.vx < -.01 ? -1 : player.vx > .01 ? 1 : (player.facing ?? 1);
+    const playerRunning = player.grounded && Math.abs(player.vx) > 1;
     const walkingLeft = playerRunning && playerFacing < 0;
-    const jumpingLeft = !game.player.grounded && playerFacing < 0;
+    const jumpingLeft = !player.grounded && playerFacing < 0;
     const dedicatedLeft = walkingLeft || jumpingLeft;
     const walkTextures = walkingLeft ? this.playerLeftTextures : this.playerTextures;
     const playerFrame = playerRunning ? Math.floor(time * 8) % 2 : 0;
-    const characterFrameName = characterFrameNameFor(game.player, time);
+    const characterFrameName = characterFrameNameFor(player, time);
     const sheetFrames = this.sheetTextures && PLAYER_SHEETS[this.playerCharacter].frames;
     const playerTexture = this.sheetTextures ? this.sheetTextures[characterFrameName]
-      : !game.player.grounded ? (jumpingLeft ? this.playerLeftJumpTexture : this.playerJumpTexture)
+      : !player.grounded ? (jumpingLeft ? this.playerLeftJumpTexture : this.playerJumpTexture)
         : playerRunning ? walkTextures[playerFrame] : this.playerIdleTexture;
     // All player materials already use a map. Swapping it needs no shader recompile.
     const fallback = this.fallbackTexture && !playerTexture?.image;
-    this.playerNode.material.map = fallback ? this.fallbackTexture : playerTexture;
+    node.material.map = fallback ? this.fallbackTexture : playerTexture;
     if (sheetFrames) {
       const source = sheetFrames[characterFrameName];
       const playerHeight = this.playerCharacter === 'jo' ? 1.76 : 1.72;
-      this.playerNode.center.set((source.anchorX ?? source.w / 2) / source.w, 0);
-      this.playerNode.scale.set(playerHeight * source.w / source.h, playerHeight, 1);
+      node.center.set((source.anchorX ?? source.w / 2) / source.w, 0);
+      node.scale.set(playerHeight * source.w / source.h, playerHeight, 1);
     } else if (fallback) {
-      this.playerNode.center.set(.5, .0375);
-      this.playerNode.scale.set(1.55 * playerFacing, 1.55, 1);
+      node.center.set(.5, .0375);
+      node.scale.set(1.55 * playerFacing, 1.55, 1);
     } else {
       // Source PNGs have different transparent margins (all are 1254px square).
-      const footY = !game.player.grounded ? (jumpingLeft ? 1156 : 1155)
+      const footY = !player.grounded ? (jumpingLeft ? 1156 : 1155)
         : playerRunning ? (walkingLeft ? [1153, 1135] : [1121, 1157])[playerFrame] : 1193;
-      this.playerNode.center.set(dedicatedLeft ? .38 : .62, 1 - footY / 1254);
-      const playerScale = this.playerNode.userData.baseScale ?? 1.55;
-      this.playerNode.scale.set(playerScale * (!dedicatedLeft && playerFacing < 0 ? -1 : 1), playerScale, 1);
+      node.center.set(dedicatedLeft ? .38 : .62, 1 - footY / 1254);
+      const playerScale = node.userData.baseScale ?? 1.55;
+      node.scale.set(playerScale * (!dedicatedLeft && playerFacing < 0 ? -1 : 1), playerScale, 1);
+    }
+  }
+
+  updateDynamic(game, time, ghost = null) {
+    this.updatePlayerSprite(this.playerNode, game.player, time);
+    if (ghost && !this.ghostNode) {
+      // Share the selected character's textures, but use a separate material.
+      this.ghostNode = new this.THREE.Sprite(this.playerNode.material.clone());
+      this.ghostNode.renderOrder = this.playerNode.renderOrder - 1;
+      this.dynamic.add(this.ghostNode);
+    }
+    if (this.ghostNode) this.ghostNode.visible = Boolean(ghost);
+    if (ghost) {
+      this.updatePlayerSprite(this.ghostNode, ghost, time);
+      this.ghostNode.material.opacity = ghost.opacity;
     }
 
     this.playerShadow.visible = Boolean(game.player.grounded);
@@ -504,10 +519,10 @@ export class ThreePlayRenderer {
     if (!this.sun.target.parent) this.scene.add(this.sun.target);
   }
 
-  render(game, cameraPx, cameraYPx, scale, width, height, time) {
+  render(game, cameraPx, cameraYPx, scale, width, height, time, ghost = null) {
     if (width <= 0 || height <= 0) return;
     this.updateStatic(game, time);
-    this.updateDynamic(game, time);
+    this.updateDynamic(game, time, ghost);
     updatePowerAura(this, game, time);
     this.updateCamera(cameraPx, cameraYPx, scale, width, height, game?.player);
     this.updateBackdrop(width, height, cameraPx, cameraYPx, scale);
@@ -526,6 +541,7 @@ export class ThreePlayRenderer {
       this.playerShadow.userData.ownedMaterial.dispose();
       this.playerShadow.userData.ownedMaterial = null;
     }
+    this.ghostNode?.material.dispose();
     if (this.playerNode?.userData.ownedMaterial) {
       this.playerNode.userData.ownedMaterial.dispose();
       this.playerNode.userData.ownedMaterial = null;

@@ -2,6 +2,7 @@ import { app, icon, characterButton, confirmAction, toast, shareStage, soundButt
 import { stageSettings, partSettings } from './settings.js';
 import { PARTS, TILE, resetStageLayout, gridLine } from './stage.js';
 import { render, drawPart } from './render.js';
+import { rectangle, contains, capture, placementError, editSelection } from './selection.js';
 import { playPlaceSfx, playSaveSfx } from './sound.js';
 
 const groups = {
@@ -28,6 +29,7 @@ const basic = [
 const parts = [...new Set([...basic, ...Object.values(groups).flat(), ...Object.keys(PARTS)])];
 const tools = {
   pan: ['hand', '移動'],
+  select: ['scan', '選択'],
   erase: ['eraser', '消しゴム'],
   configure: ['sliders-horizontal', '調整'],
   practice: ['gamepad-2', '試す'],
@@ -35,6 +37,7 @@ const tools = {
 const descriptions = {
   practice: '試したい空きマスをタップ',
   pan: 'ドラッグで画面を移動',
+  select: 'ドラッグで範囲選択',
   erase: 'なぞって消す',
   configure: '敵・大砲・動く足場・ワープ・時間スイッチを選択',
   start: 'スタートを移動',
@@ -73,6 +76,11 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       <div class="groups">${['すべて', ...Object.keys(groups)].map((group) => `<button data-group="${group}">${group}</button>`).join('')}
         ${control('reset', 'rotate-ccw', '初期化', 'danger')}
       </div>
+      <div class="selection-actions" role="group" aria-label="選んだ範囲を編集" hidden>
+        <span id="selection-size" role="status"></span>
+        ${control('move-selection', 'move', '移す') + control('copy-selection', 'copy', '複製')}
+        ${control('delete-selection', 'trash-2', '削除', 'danger') + control('clear-selection', 'x', '解除')}
+      </div>
       <div class="tools">${Object.entries(tools)
         .map(([key, [symbol, label]]) => `<button data-tool="${key}">${icon(symbol)}${label}</button>`)
         .join('')}</div>
@@ -96,9 +104,13 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     beforeName,
     frame,
     lastFrame = 0;
+  let selection = null,
+    armed = null,
+    preview = null;
   const maxX = () => editor.stage.width * TILE - w / scale;
   const maxY = () => editor.stage.height * TILE - h / scale;
   function scroll(x, y) {
+    if (!pointer) preview = null;
     view.x = clamp(x, maxX());
     // Leave room to pull the top row out from behind the floating controls.
     view.y = Math.max(-58 / scale, Math.min(y ?? Infinity, Math.max(0, maxY())));
@@ -111,8 +123,9 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     $('#position').textContent = `${Math.floor(view.x / TILE) + 1} / ${editor.stage.width}`;
   }
   function resize() {
-    const atBottom = view.y === null || Math.abs(view.y - Math.max(0, maxY())) < 1;
+    const atBottom = view.y === null || (scale && Math.abs(view.y - Math.max(0, maxY())) < 1);
     const r = canvas.parentElement.getBoundingClientRect();
+    if (pointer && (w !== r.width || h !== r.height)) cancelGesture();
     w = r.width;
     h = r.height;
     const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -121,6 +134,9 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     scale = Math.max(0.75, h / (editor.stage.height * TILE)) * view.zoom;
     scroll(view.x, atBottom ? Infinity : view.y);
+    $('#smaller').disabled = view.zoom <= 0.5;
+    $('#larger').disabled = view.zoom >= 2.25;
+    preview = null;
   }
   function zoom(factor) {
     const x = view.x + w / scale / 2;
@@ -128,8 +144,6 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     view.zoom = Math.min(2.25, Math.max(0.5, view.zoom * factor));
     resize();
     scroll(x - w / scale / 2, bottom - h / scale);
-    $('#smaller').disabled = view.zoom <= 0.5;
-    $('#larger').disabled = view.zoom >= 2.25;
   }
   function overview() {
     const { width, height, objects, playerStart } = editor.stage;
@@ -157,7 +171,7 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     $('#save span').textContent = dirty ? '保存 ●' : '保存';
     $('#save').classList.toggle('unsaved', dirty);
     for (const button of buttons) button.setAttribute('aria-pressed', button.dataset.tool === view.tool);
-    $('#hint').textContent = descriptions[view.tool] ?? PARTS[view.tool][1] + 'を配置';
+    refreshSelection();
     scroll(view.x, view.y);
     overview();
   }
@@ -166,6 +180,7 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     refresh();
   }
   function select(tool) {
+    clearSelection();
     view.tool = tool;
     selected = null;
     refresh();
@@ -188,27 +203,208 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       drawPart(g, b.dataset.tool, 6, 6, 72);
     }
   }
+  // The selection stays in world coordinates, including while panning or zooming.
+  function refreshSelection() {
+    $('.groups').hidden = Boolean(selection);
+    $('.selection-actions').hidden = !selection;
+    const hint = $('#hint');
+    if (!selection) {
+      hint.textContent = descriptions[view.tool] ?? PARTS[view.tool][1] + 'を配置';
+      return;
+    }
+    $('#selection-size').textContent = selection.count + '個';
+    $('#move-selection').setAttribute('aria-pressed', armed === 'move');
+    const copy = $('#copy-selection');
+    copy.setAttribute('aria-pressed', armed === 'copy');
+    copy.disabled = selection.start || selection.goal;
+    copy.title = copy.disabled ? 'スタートとゴールは複製できません' : '複製';
+    $('#delete-selection').disabled = !selection.parts.length;
+    hint.textContent =
+      armed === 'copy'
+        ? '複製先の左上をタップ'
+        : armed === 'move'
+          ? '移動先の左上をタップ'
+          : '枠をドラッグで移動';
+  }
+  function clearSelection() {
+    selection = armed = preview = null;
+    canvas.style.cursor = '';
+    refreshSelection();
+  }
+  function arm(action) {
+    armed = armed === action ? null : action;
+    preview = null;
+    canvas.style.cursor = '';
+    refreshSelection();
+  }
+  function applySelection(action, target) {
+    const { rect, start } = selection;
+    const error = editSelection(editor, rect, action, target);
+    preview = null;
+    canvas.style.cursor = '';
+    if (error) {
+      toast(error);
+      return;
+    }
+    if (action === 'delete') {
+      if (start) toast('スタートはそのまま残しました');
+      selection = null;
+    } else {
+      selection = capture(editor.stage, { ...rect, ...target });
+    }
+    armed = null;
+    playPlaceSfx();
+    update();
+  }
+  $('#clear-selection').onclick = clearSelection;
+  $('#move-selection').onclick = () => arm('move');
+  $('#copy-selection').onclick = () => arm('copy');
+  $('#delete-selection').onclick = () => {
+    if (selection.goal)
+      confirmAction(
+        '選択範囲を削除',
+        'ゴールを含むパーツを削除します。ゴールを置き直すまでプレイできません。',
+        () => applySelection('delete'),
+        '削除する',
+      );
+    else applySelection('delete');
+  };
+  function drawSelection(time) {
+    const box = pointer?.box ?? selection?.rect;
+    if (!box) return;
+    const step = TILE * scale;
+    ctx.save();
+    ctx.translate(-view.x * scale, -view.y * scale);
+    const outline = ({ x, y, width, height }, color) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x * step, y * step, width * step, height * step);
+      ctx.fillStyle = color + '30';
+      ctx.fill();
+      ctx.strokeStyle = 'white';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.setLineDash([7, 4]);
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      ctx.restore();
+    };
+    outline(box, '#005db4');
+    if (preview && selection) {
+      const { target, error } = preview;
+      const draw = (o, type) => {
+        const x = (target.x + o.x - box.x) * step;
+        const y = (target.y + o.y - box.y) * step;
+        if (
+          x + step < view.x * scale ||
+          x > view.x * scale + w ||
+          y + step < view.y * scale ||
+          y > view.y * scale + h
+        )
+          return;
+        drawPart(ctx, type, x, y, step, time, false, o.props);
+      };
+      ctx.globalAlpha = error ? 0.42 : 0.85;
+      for (const o of selection.parts) draw(o, o.type);
+      if (selection.start) draw(editor.stage.playerStart, 'start');
+      ctx.globalAlpha = 1;
+      outline({ ...box, ...target }, error ? '#cc183a' : '#008766');
+      if (error) {
+        const x = target.x * step;
+        const y = target.y * step;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + step * box.width, y + step * box.height);
+        ctx.moveTo(x + step * box.width, y);
+        ctx.lineTo(x, y + step * box.height);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#cc183a';
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  const inStage = (p) => p.x >= 0 && p.y >= 0 && p.x < editor.stage.width && p.y < editor.stage.height;
+  function showPlacement(p, offset, action) {
+    const target = { x: p.x - offset.x, y: p.y - offset.y };
+    if (preview && preview.target.x === target.x && preview.target.y === target.y) return;
+    const error = placementError(editor.stage, selection, action, target);
+    preview = { target, error };
+    canvas.style.cursor = error ? 'not-allowed' : pointer ? 'grabbing' : action;
+  }
+  function beginSelection(e) {
+    const anchor = cell(e);
+    if (!inStage(anchor)) return;
+    const inside = selection && contains(selection.rect, anchor);
+    const action = armed ?? (inside ? 'move' : null);
+    const offset =
+      inside && !armed ? { x: anchor.x - selection.rect.x, y: anchor.y - selection.rect.y } : { x: 0, y: 0 };
+    pointer = { id: e.pointerId, tool: 'select', action, offset, anchor };
+    selected = preview = null;
+    canvas.setPointerCapture(e.pointerId);
+    if (armed) showPlacement(anchor, offset, action);
+    else if (action) canvas.style.cursor = 'grabbing';
+    else pointer.box = rectangle(anchor, anchor);
+  }
+  function dragSelection(e) {
+    const p = cell(e);
+    if (pointer.action) showPlacement(p, pointer.offset, pointer.action);
+    else
+      pointer.box = rectangle(pointer.anchor, {
+        x: clamp(p.x, editor.stage.width - 1),
+        y: clamp(p.y, editor.stage.height - 1),
+      });
+  }
+  function finishSelection(e) {
+    const { action, anchor } = pointer;
+    const commit = e.type === 'pointerup';
+    if (commit) dragSelection(e);
+    const { box } = pointer;
+    const target = preview?.target;
+    pointer = preview = null;
+    canvas.style.cursor = '';
+    if (!commit) return;
+    if (!action) {
+      const picked = capture(editor.stage, box);
+      selection = picked.count ? picked : null;
+      if (!selection) toast('パーツを囲んでください');
+      refreshSelection();
+      return;
+    }
+    if (!armed && cell(e).x === anchor.x && cell(e).y === anchor.y) return;
+    const r = canvas.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) return;
+    applySelection(action, target);
+  }
   $('#to-start').onclick = () => reveal(editor.stage.playerStart);
   $('#to-goal').onclick = () => reveal(editor.stage.objects.find((o) => o.type === 'goal'));
   $('#smaller').onclick = () => zoom(0.8);
   $('#larger').onclick = () => zoom(1.25);
   $('#back').onclick = leave;
   $('#share').onclick = () => shareStage(editor.stage);
-  $('#world').onclick = () => stageSettings(editor, update);
+  $('#world').onclick = () =>
+    stageSettings(editor, () => {
+      clearSelection();
+      update();
+    });
   $('#play').onclick = () => play();
   $('#save').onclick = () => {
-    if (save()) {
+    const message = save();
+    if (message) {
       dirty = false;
       refresh();
       playSaveSfx();
-      toast('マイステージに保存しました');
+      toast(message);
     }
   };
   $('#undo').onclick = () => {
+    clearSelection();
     editor.undo();
     update();
   };
   $('#redo').onclick = () => {
+    clearSelection();
     editor.redo();
     update();
   };
@@ -286,18 +482,19 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       update(true);
     }
   }
-  const empty = (p) =>
-    p.x >= 0 &&
-    p.y >= 0 &&
-    p.x < editor.stage.width &&
-    p.y < editor.stage.height &&
-    !editor.stage.objects.some((o) => o.x === p.x && o.y === p.y);
+  const empty = (p) => inStage(p) && !editor.stage.objects.some((o) => o.x === p.x && o.y === p.y);
   canvas.oncontextmenu = (e) => e.preventDefault();
   canvas.onpointerdown = (e) => {
     e.preventDefault();
     if (pointer) return;
     name.blur();
+    slider.blur();
     const tool = e.button === 2 ? 'erase' : e.button === 1 || e.shiftKey ? 'pan' : view.tool;
+    if (tool === 'select') {
+      beginSelection(e);
+      return;
+    }
+    if (tool === 'erase' && selection) clearSelection();
     if (tool === 'practice') {
       const p = cell(e);
       if (!empty(p)) {
@@ -330,11 +527,20 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
   };
   canvas.onpointermove = (e) => {
     if (!pointer) {
-      if (e.pointerType === 'mouse' && view.tool !== 'pan') selected = cell(e);
+      if (e.pointerType === 'mouse' && view.tool !== 'pan') {
+        const p = cell(e);
+        if (selection && armed) showPlacement(p, { x: 0, y: 0 }, armed);
+        else if (selection) canvas.style.cursor = contains(selection.rect, p) ? 'grab' : '';
+        else selected = p;
+      }
       return;
     }
     if (pointer.id !== e.pointerId) return;
     pointer.last = e;
+    if (pointer.tool === 'select') {
+      dragSelection(e);
+      return;
+    }
     if (pointer.tool === 'practice') {
       selected = cell(e);
       return;
@@ -347,10 +553,17 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     else paint(e);
   };
   canvas.onpointerleave = () => {
-    if (!pointer) selected = null;
+    if (!pointer) {
+      selected = preview = null;
+      canvas.style.cursor = '';
+    }
   };
   function finish(e) {
     if (!pointer || pointer.id !== e.pointerId) return;
+    if (pointer.tool === 'select') {
+      finishSelection(e);
+      return;
+    }
     if (pointer.tool === 'practice') {
       pointer = null;
       if (e.type === 'pointerup') {
@@ -371,9 +584,28 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     }
     pointer = lastPaint = selected = null;
   }
+  function cancelGesture() {
+    if (!pointer) return;
+    const pointerId = pointer.id;
+    finish({ pointerId, type: 'pointercancel' });
+    if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
+  }
+  function suspend() {
+    if (document.hidden) cancelGesture();
+  }
+  $('.editing').addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.target !== canvas) cancelGesture();
+    },
+    true,
+  );
+  window.addEventListener('blur', cancelGesture);
+  document.addEventListener('visibilitychange', suspend);
   canvas.onpointerup = canvas.onlostpointercapture = canvas.onpointercancel = finish;
   canvas.onwheel = (e) => {
     e.preventDefault();
+    if (pointer) return;
     if (e.ctrlKey || e.metaKey) zoom(e.deltaY > 0 ? 0.8 : 1.25);
     else
       scroll(
@@ -382,14 +614,49 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       );
   };
   const shortcuts = (e) => {
-    if (e.target === name || $('dialog[open]') || pointer) return;
+    if (e.target === name || $('dialog[open]') || e.isComposing) return;
+    if (e.code === 'Escape' && (selection || pointer)) {
+      e.preventDefault();
+      if (pointer) cancelGesture();
+      else if (armed) arm(armed);
+      else clearSelection();
+      return;
+    }
+    if (pointer) return;
+    if (selection && e.code === 'Delete') {
+      e.preventDefault();
+      $('#delete-selection').click();
+      return;
+    }
+    if (selection && e.target !== slider && !armed) {
+      const direction = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[
+        e.code
+      ];
+      if (direction) {
+        e.preventDefault();
+        const { x, y } = selection.rect;
+        applySelection('move', { x: x + direction[0], y: y + direction[1] });
+        const box = selection.rect;
+        const follow = (start, length, offset, span, dir) => {
+          if (dir < 0) return Math.min(offset, start * TILE);
+          if (dir > 0) return Math.max(offset, (start + length) * TILE - span / scale);
+          return offset;
+        };
+        scroll(
+          follow(box.x, box.width, view.x, w, direction[0]),
+          follow(box.y, box.height, view.y, h, direction[1]),
+        );
+        return;
+      }
+    }
     if (e.ctrlKey || e.metaKey) {
       const key = { KeyS: 'save', KeyZ: e.shiftKey ? 'redo' : 'undo', KeyY: 'redo' }[e.code];
       if (key) {
         e.preventDefault();
         $('#' + key).click();
       }
-    } else if (e.code === 'KeyE') select('erase');
+    } else if (e.code === 'KeyS') select('select');
+    else if (e.code === 'KeyE') select('erase');
     else if (e.code === 'KeyH') select('pan');
   };
   window.addEventListener('keydown', shortcuts);
@@ -407,13 +674,17 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       if (pointer?.last && !['pan', 'practice'].includes(pointer.tool)) {
         const edge = pointer.last.clientX - canvas.getBoundingClientRect().left;
         const direction = edge < 18 ? -1 : edge > w - 18 ? 1 : 0;
-        if (direction) {
-          scroll(view.x + (direction * 8) / scale, view.y);
-          paint(pointer.last);
+        const top = pointer.last.clientY - canvas.getBoundingClientRect().top;
+        const vertical = pointer.tool !== 'select' ? 0 : top < 14 ? -1 : top > h - 14 ? 1 : 0;
+        if (direction || vertical) {
+          scroll(view.x + (direction * 8) / scale, view.y + (vertical * 6) / scale);
+          if (pointer.tool === 'select') dragSelection(pointer.last);
+          else paint(pointer.last);
         }
       }
       lastFrame = now;
       render(ctx, w, h, editor.stage, view.x, scale, true, null, now / 1000, selected, view.y);
+      drawSelection(now / 1000);
       if (now > nextIcons) {
         paintIcons();
         nextIcons = now + (now - start < 2000 ? 300 : 3000);
@@ -423,6 +694,9 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
   }
   frame = requestAnimationFrame(tick);
   return () => {
+    cancelGesture();
+    window.removeEventListener('blur', cancelGesture);
+    document.removeEventListener('visibilitychange', suspend);
     view.scroll = palette.scrollLeft;
     window.removeEventListener('keydown', shortcuts);
     observer.disconnect();

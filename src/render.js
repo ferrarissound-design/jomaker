@@ -205,7 +205,7 @@ export function drawPlayer(ctx, p, time, character = p.character) {
   ctx.restore();
 }
 
-export function render(ctx, w, h, stage, camera, scale, editing, game, time, selected, cameraY = 0, character) {
+export function render(ctx, w, h, stage, camera, scale, editing, game, time, selected, cameraY = 0, character, ghost = null) {
   if (w <= 0 || h <= 0) return;
   ctx.clearRect(0, 0, w, h);
   ctx.imageSmoothingQuality = 'medium';
@@ -216,7 +216,7 @@ export function render(ctx, w, h, stage, camera, scale, editing, game, time, sel
   ctx.translate(-camera, -cameraY);
 
   if (editing) {
-    const night = stage.background === 'classic';
+    const night = ['classic', 'crystalCave', 'auroraCliff'].includes(stage.background);
     const stageW = stage.width * TILE, stageH = stage.height * TILE;
     const right = Math.min(stageW, camera + w / scale);
     const bottom = Math.min(stageH, cameraY + h / scale);
@@ -300,6 +300,12 @@ export function render(ctx, w, h, stage, camera, scale, editing, game, time, sel
       ctx.beginPath();
       ctx.ellipse(shot.x + shot.w / 2, shot.y + shot.h / 2, shot.w / 2, shot.h / 2, 0, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (ghost) {
+      ctx.save();
+      ctx.globalAlpha = ghost.opacity;
+      drawPlayer(ctx, ghost, time, character);
+      ctx.restore();
     }
     drawPlayer(ctx, game.player, time, character);
     drawPoweredPlayerEffect(ctx, game, time);

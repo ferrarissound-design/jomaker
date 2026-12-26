@@ -61,3 +61,17 @@ test('time formatting carries hundredths across minute boundaries',()=>{
   assert.equal(formatTime(59.999),'1:00.00');
   assert.equal(formatTime(125.12),'2:05.12');
 });
+test('a failed read cannot replace the record book with a single new entry', () => {
+  let writes = 0;
+  const store = new RecordStore({
+    getItem() { throw new Error('storage unavailable'); },
+    setItem() { writes++; },
+  });
+  assert.equal(store.save(createStage(), { time: 1, deaths: 0, coins: 0 }).saved, false);
+  assert.equal(writes, 0);
+});
+test('records and ghosts retain the existing v1 key format', () => {
+  const stage = { ...createStage(), objects: [{ x: 24, y: 11, type: 'goal' }] };
+  assert.equal(courseKey(stage),
+    '{"height":14,"objects":[{"type":"goal","x":24,"y":11}],"playerStart":{"x":2,"y":11},"width":80}');
+});

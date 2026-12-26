@@ -1,5 +1,5 @@
 export const TILE = 48;
-export const BACKGROUND_IDS = ['tropicalSea', 'sunsetCoast', 'classic'];
+export const BACKGROUND_IDS = ['tropicalSea', 'sunsetCoast', 'classic', 'balloonIsle', 'auroraCliff', 'crystalCave'];
 export const DEFAULT_BACKGROUND = 'tropicalSea';
 
 export const PARTS = {
@@ -43,6 +43,19 @@ export const PART_DEFAULTS = {
 
 export const clone = value => structuredClone(value);
 export const defaultPropsFor = type => clone(PART_DEFAULTS[type] ?? {});
+
+// Stage data is JSON. Object field order is irrelevant but array order determines warp routes.
+export function stableJSON(value) {
+  return JSON.stringify(value, (_, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, value[key]]),
+        )
+      : value,
+  );
+}
 
 export function gridLine(from, to) {
   const cells = [];
@@ -175,8 +188,9 @@ export function validateStage(s) {
 
   const occupied = new Set();
   for (const o of s.objects) {
+    if (!inside(o)) throw new Error('パーツ配置が正しくありません');
     const key = `${o.x},${o.y}`;
-    if (!inside(o) || typeof o.type !== "string" || !Object.hasOwn(PARTS,o.type) || o.type === 'start' || occupied.has(key)) {
+    if (typeof o.type !== "string" || !Object.hasOwn(PARTS,o.type) || o.type === 'start' || occupied.has(key)) {
       throw new Error('パーツ配置が正しくありません');
     }
     validateProps(o);
@@ -288,43 +302,88 @@ export class StageStore {
     this.draftKey = 'jomaker.draft.v1';
   }
 
-  list() {
-    const raw = this.storage.getItem(this.key);
+  readRows() {
+    const raw = this.storage?.getItem(this.key);
+    if (!this.storage) throw new Error('ブラウザの保存設定を確認してください');
     if (!raw) return [];
-    const rows = JSON.parse(raw);
-    if (!Array.isArray(rows)) throw new Error('保存データを読み込めません');
-    for (const row of rows) {
-      validateStage(row.data);
-      if (typeof row.id !== 'string') throw new Error('保存データを読み込めません');
-    }
-    return rows;
+    try {
+      const rows = JSON.parse(raw);
+      if (Array.isArray(rows)) return rows;
+    } catch {}
+    throw new Error('保存データを読み込めません');
+  }
+
+  // A damaged row must not block access to other courses or be erased by a save.
+  list() {
+    const rows = this.readRows();
+    const valid = rows.filter(row => {
+      try {
+        return typeof row?.id === 'string' && Boolean(validateStage(row.data));
+      } catch { return false; }
+    });
+    this.unreadable = rows.length - valid.length;
+    return valid;
   }
 
   save(stage, id) {
-    validateStage(stage);
-    const rows = this.list();
-    const previous = rows.find(r => r.id === id);
-    const now = new Date().toISOString();
-    const row = {
+    return this.saveRow(stage, id).id;
+  }
+
+  saveRow(stage, id, expectedRevision) {
+    const rows = this.readRows();
+    const previous = id ? rows.find(r => r?.id === id) : null;
+    // A second tab may have changed the same stage while the editor was open.
+    const update = previous && (expectedRevision === undefined || previous.updatedAt === expectedRevision);
+    const row = this.newRow(stage, update ? previous : null);
+    if (update) rows.splice(rows.indexOf(previous), 1);
+    this.storage.setItem(this.key, JSON.stringify([row, ...rows]));
+    return row;
+  }
+
+  newRow(stage, previous) {
+    // Keep versions distinct even if updates share a millisecond.
+    const last = Date.parse(previous?.updatedAt);
+    const now = new Date(Math.max(Date.now(), Number.isFinite(last) ? last + 1 : 0)).toISOString();
+    return {
       id: previous?.id ?? this.idFactory(),
       name: stage.name,
       createdAt: previous?.createdAt ?? now,
       updatedAt: now,
-      data: clone(stage)
+      data: clone(validateStage(stage))
     };
-    this.storage.setItem(this.key, JSON.stringify([row, ...rows.filter(r => r.id !== row.id)]));
-    return row.id;
   }
 
-  remove(id) {
-    this.storage.setItem(this.key, JSON.stringify(this.list().filter(r => r.id !== id)));
+  // Validate every item before the single localStorage write.
+  append(stages) {
+    if (!stages.length) return;
+    const rows = stages.map(stage => this.newRow(stage));
+    this.storage.setItem(this.key, JSON.stringify([...rows, ...this.readRows()]));
   }
 
-  saveDraft(stage, stageId = null) {
+  remove(id, expectedRevision) {
+    const rows = this.readRows();
+    const index = rows.findIndex(r => r?.id === id);
+    if (index < 0) return;
+    if (expectedRevision !== undefined && expectedRevision !== rows[index].updatedAt) {
+      throw new Error('別の画面で更新されました。再読み込みしてください');
+    }
+    rows.splice(index, 1);
+    this.storage.setItem(this.key, JSON.stringify(rows));
+  }
+
+  checkDraft(expected) {
+    if (expected !== undefined && JSON.stringify(this.loadDraft()) !== JSON.stringify(expected)) {
+      throw new Error('別の画面で下書きが変わりました。作品は「保存」で残せます');
+    }
+  }
+
+  saveDraft(stage, stageId = null, expected, revision) {
+    this.checkDraft(expected);
     validateStage(stage);
     if (stageId !== null && typeof stageId !== 'string') throw new Error('下書きデータを保存できません');
     const draft = {
       stageId,
+      ...(revision ? { revision } : {}),
       updatedAt: new Date().toISOString(),
       data: clone(stage)
     };
@@ -333,6 +392,7 @@ export class StageStore {
   }
 
   loadDraft() {
+    if (!this.storage) return null;
     const raw = this.storage.getItem(this.draftKey);
     if (!raw) return null;
     let draft;
@@ -349,7 +409,8 @@ export class StageStore {
     return clone(draft);
   }
 
-  clearDraft(stageId) {
+  clearDraft(stageId, expected) {
+    this.checkDraft(expected);
     if (arguments.length) {
       const draft = this.loadDraft();
       if (!draft || draft.stageId !== stageId) return false;
