@@ -129,11 +129,11 @@ function start(stage, { id = null, immediate = false, course = null, draft = nul
     else draftTimer ??= setTimeout(writeDraft, 700);
     return dirty;
   }
-  function edit() {
+  function edit(report = null, review = false) {
     const open = () => {
       immediate = false;
       cleanup();
-      cleanup = setCleanup(showEditor({ editor, view, dirty, changed, save, leave, play }));
+      cleanup = setCleanup(showEditor({ editor, view, dirty, changed, save, leave, play, report, review }));
     };
     const previous = !draft && !dirty && safely(() => store.loadDraft());
     if (!previous) return open();
@@ -179,7 +179,9 @@ function start(stage, { id = null, immediate = false, course = null, draft = nul
         stage: preview,
         practice: Boolean(from),
         featured: immediate && course !== null ? COURSES : null,
-        edit,
+        // Keep the last test in this editor session only. The practice start
+        // must never replace the actual start in a save or a shared course.
+        edit: (snapshot, review) => edit({ ...snapshot, from, stage: structuredClone(editor.stage) }, review),
         leave,
         next,
         immediate,

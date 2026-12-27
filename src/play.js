@@ -2,6 +2,7 @@ import { app, character, escapeHTML, icon, soundButton, records } from './ui.js'
 import { TILE } from './stage.js';
 import { showReward } from './library.js';
 import { formatTime } from './records.js';
+import { RunLog } from './run-log.js';
 import { GameEngine } from './engine.js';
 import { GhostRace } from './ghost.js';
 import { render } from './render.js';
@@ -82,6 +83,13 @@ function createHud(stage, game, total, race) {
 
 export function showPlay({ stage, practice, edit, leave, next, immediate, featured }) {
   const game = new GameEngine(stage);
+  let log = new RunLog(game);
+  const backToEdit = () => edit(log.snapshot(game));
+  const review = () => edit(log.snapshot(game), true);
+  const reviewButton = () =>
+    immediate
+      ? ''
+      : `<button data-review>${icon('map')}足あとを見る${game.deaths ? ' · ミス' + game.deaths + '回' : ''}</button>`;
   const race = practice ? null : new GhostRace(records.get(stage));
   race?.start(game);
   const coins = stage.objects.filter((o) => o.type === 'coin').length;
@@ -135,7 +143,7 @@ export function showPlay({ stage, practice, edit, leave, next, immediate, featur
     fn();
   };
   $('#home').onclick = action(leave);
-  $('#edit').onclick = action(edit);
+  $('#edit').onclick = action(backToEdit);
   $('#restart').onclick = restart;
   pauseButton.onclick = () => pause(!paused);
 
@@ -152,6 +160,8 @@ export function showPlay({ stage, practice, edit, leave, next, immediate, featur
         layer.prepend(confetti);
       }
     }
+    const reviewLink = layer.querySelector('[data-review]');
+    if (reviewLink) reviewLink.onclick = review;
     viewport.append(layer);
     layer.querySelector('.primary').focus({ preventScroll: true });
   }
@@ -186,6 +196,7 @@ export function showPlay({ stage, practice, edit, leave, next, immediate, featur
         <button id="pause-restart">${icon('rotate-ccw')}リトライ</button>
         <button id="pause-edit">${icon('pencil')}${editLabel}</button>
         <button id="pause-home">${icon('house')}一覧へ</button>
+        ${reviewButton()}
       </div>`,
     );
     const toggle = $('#ghost-toggle');
@@ -198,7 +209,7 @@ export function showPlay({ stage, practice, edit, leave, next, immediate, featur
       };
     $('#resume').onclick = () => pause(false);
     $('#pause-restart').onclick = restart;
-    $('#pause-edit').onclick = edit;
+    $('#pause-edit').onclick = backToEdit;
     $('#pause-home').onclick = leave;
   }
   function clear() {
@@ -213,17 +224,18 @@ export function showPlay({ stage, practice, edit, leave, next, immediate, featur
       <div class="actions">
       ${next ? '<button id="next" class="primary">次のステージ' + icon('arrow-right') + '</button>' : ''}
       <button id="again" class="${next ? '' : 'primary'}">もう一度</button>
-      <button id="return">${editLabel}</button><button id="list">一覧へ</button></div>`,
+      <button id="return">${editLabel}</button><button id="list">一覧へ</button>${reviewButton()}</div>`,
     );
     if (featured) showReward($('.clear-overlay .reward'), featured);
     if (next) $('#next').onclick = next;
     $('#again').onclick = restart;
-    $('#return').onclick = edit;
+    $('#return').onclick = backToEdit;
     $('#list').onclick = leave;
   }
   function restart() {
     $('.clear-overlay')?.remove();
     game.reset();
+    log = new RunLog(game);
     race?.start(game);
     time = 0;
     cameraY = null;
@@ -282,6 +294,7 @@ export function showPlay({ stage, practice, edit, leave, next, immediate, featur
     const check = game.checkpoint;
     while (accumulator >= step && !game.clear) {
       game.step(step, controls.input);
+      log.capture(game);
       race?.capture(game);
       controls.input.jump = false;
       accumulator -= step;
