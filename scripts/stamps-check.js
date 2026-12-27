@@ -83,6 +83,9 @@ async function check(width, height, touch) {
     }
   } else await page.mouse.move(dest.x, dest.y, { steps: 4 });
   assert.ok(await $('#undo').isDisabled());
+  // End the simulated drag at rest. A nonzero fling velocity can make
+  // Chromium deliver pointerup but suppress the following Save click.
+  if (touch) await page.waitForTimeout(80);
   await release();
   // Distinguish a failed drop from a failed save. A touch gesture can still be
   // reaching the page when the input protocol has acknowledged touchEnd.

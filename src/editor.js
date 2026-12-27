@@ -1,4 +1,5 @@
 import { app, icon, characterButton, confirmAction, toast, shareStage, soundButton } from './ui.js';
+import { playtestTools, testButtons, jumpControls } from './playtest.js';
 import { inspectDialog } from './inspect-dialog.js';
 import { stageSettings, partSettings } from './settings.js';
 import { PARTS, TILE, resetStageLayout, gridLine } from './stage.js';
@@ -39,6 +40,7 @@ const tools = {
 };
 const descriptions = {
   practice: '試したい空きマスをタップ',
+  jump: '足場をタップして予測',
   pan: 'ドラッグで画面を移動',
   select: 'ドラッグで範囲選択',
   erase: 'なぞって消す',
@@ -77,7 +79,7 @@ function drawStampIcon(g, stamp) {
     g.stroke();
   }
 }
-export function showEditor({ editor, view, dirty, changed, save, leave, play }) {
+export function showEditor({ editor, view, dirty, changed, save, leave, play, report, review }) {
   app.innerHTML = `<main class="workspace editing">
     <header class="toolbar">
       ${control('back', 'house', '一覧')}
@@ -101,9 +103,11 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       <div class="track"><canvas aria-hidden="true"></canvas><div class="window"></div><input type="range" id="scroll" min="0" aria-label="ステージの横位置"></div>
       <span id="position"></span>
       <button id="to-goal" aria-label="ゴールへ">${icon('flag')}</button>
+      ${testButtons(report)}
       <button id="inspect" aria-label="コースチェック" title="コースチェック">${icon('clipboard-check')}<span>チェック</span></button>
     </div>
     <div class="dock">
+      ${jumpControls()}
       <div class="groups">${Object.keys(categories)
         .map((group) => `<button data-group="${group}">${group}</button>`)
         .join('')}
@@ -174,10 +178,10 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const base = Math.max(0.75, h / (editor.stage.height * TILE));
-    // On short screens leave space for four rows above the default floor.
-    // Switching palettes restores the previous zoom level.
-    const fit = Math.max(0.375, (h - 44) / (6 * TILE));
-    scale = (view.category === 'セット' ? Math.min(base, fit) : base) * view.zoom;
+    // Fit a jump or stamp above the default floor, below the floating tools.
+    const rows = view.tool === 'jump' ? 5 : view.category === 'セット' ? 6 : 0;
+    const fit = rows ? Math.max(0.375, (h - 44) / (rows * TILE)) : base;
+    scale = Math.min(base, fit) * view.zoom;
     scroll(view.x, atBottom ? Infinity : view.y);
     $('#smaller').disabled = view.zoom <= 0.5;
     $('#larger').disabled = view.zoom >= 2.25;
@@ -222,12 +226,25 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
   }
   function update(inStroke = false) {
     dirty = changed(inStroke);
+    if (!inStroke && document.activeElement !== name) tests.refresh();
     refresh();
+  }
+  // Fitting a preview may clamp the camera, even to zero on short
+  // courses. Restore its original position unless the user panned.
+  function fitPreview(entering, key) {
+    const x = view.x;
+    const right = maxX();
+    resize();
+    if (entering) view[key] = x;
+    else if (x === clamp(view[key], right)) scroll(view[key], view.y);
+    else if (x > 0 && right - x < 1) scroll(maxX(), view.y);
   }
   function select(tool) {
     clearSelection();
+    const refit = (view.tool === 'jump') !== (tool === 'jump');
     view.tool = tool;
     selected = null;
+    if (refit) fitPreview(tool === 'jump', 'beforeJumpX');
     refresh();
   }
   function filter(group) {
@@ -235,16 +252,7 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       b.setAttribute('aria-pressed', b.dataset.group === group);
     const refit = (view.category === 'セット') !== (group === 'セット');
     view.category = group;
-    if (refit) {
-      // Fitting the stamp preview may clamp the camera, even to zero on
-      // short courses. Restore its original position unless the user panned.
-      const x = view.x;
-      const right = maxX();
-      resize();
-      if (group === 'セット') view.beforeStampsX = x;
-      else if (x === clamp(view.beforeStampsX, right)) scroll(view.beforeStampsX, view.y);
-      else if (x > 0 && right - x < 1) scroll(maxX(), view.y);
-    }
+    if (refit) fitPreview(group === 'セット', 'beforeStampsX');
     const items = categories[group];
     for (const b of palette.children) b.hidden = !items.includes(b.dataset.tool);
     if (!items.includes(view.tool) && (!tools[view.tool] || (refit && group === 'セット'))) select(items[0]);
@@ -263,7 +271,8 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
   }
   // The selection stays in world coordinates, including while panning or zooming.
   function refreshSelection() {
-    $('.groups').hidden = Boolean(selection);
+    tests.sync();
+    $('.groups').hidden = Boolean(selection) || view.tool === 'jump';
     $('.selection-actions').hidden = !selection;
     const hint = $('#hint');
     if (!selection) {
@@ -441,6 +450,21 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     applySelection(action, target);
   }
   let pin = null;
+  const tests = playtestTools({
+    $,
+    editor,
+    view,
+    report,
+    select,
+    play,
+    scroll,
+    viewport: () => ({ x: view.x, y: view.y, width: w, height: h, scale }),
+    focus(point) {
+      select('pan');
+      reveal(point);
+      pin = { ...point, until: performance.now() + 4000 };
+    },
+  });
   function inspect() {
     inspectDialog(
       editor.stage,
@@ -620,6 +644,11 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       return;
     }
     if (tool === 'erase' && selection) clearSelection();
+    if (tool === 'jump') {
+      pointer = { id: e.pointerId, tool, x: e.clientX, y: e.clientY, camera: view.x, cameraY: view.y };
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
     if (tool === 'practice') {
       const p = cell(e);
       if (!empty(p)) {
@@ -664,6 +693,16 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     if (pointer.id !== e.pointerId) return;
     // Pointer capture also delivers moves over the toolbar and palette.
     // Break the stroke so re-entry cannot paint across an unseen area.
+    if (pointer.tool === 'jump') {
+      const dx = e.clientX - pointer.x,
+        dy = e.clientY - pointer.y;
+      if (pointer.panning || Math.hypot(dx, dy) > 8) {
+        pointer.panning = true;
+        selected = null;
+        scroll(pointer.camera - dx / scale, pointer.cameraY - dy / scale);
+      }
+      return;
+    }
     if (pointer.tool !== 'pan' && !onCanvas(e)) {
       pointer.last = selected = preview = lastPaint = null;
       return;
@@ -697,6 +736,12 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
   function finish(e) {
     if (!pointer || pointer.id !== e.pointerId) return;
     const commit = e.type === 'pointerup' && onCanvas(e);
+    if (pointer.tool === 'jump') {
+      const tap = commit && !pointer.panning;
+      pointer = selected = null;
+      if (tap) tests.choose(cell(e));
+      return;
+    }
     const stamp = STAMPS[pointer.tool];
     if (stamp) {
       pointer = preview = null;
@@ -807,6 +852,9 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
         e.preventDefault();
         $('#' + key).click();
       }
+    } else if ((e.code === 'KeyJ' && !e.repeat) || (e.code === 'Escape' && view.tool === 'jump')) {
+      e.preventDefault();
+      tests.toggleGuide();
     } else if (e.code === 'KeyS') select('select');
     else if (e.code === 'KeyE') select('erase');
     else if (e.code === 'KeyH') select('pan');
@@ -819,6 +867,7 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
   palette.scrollLeft = view.scroll;
   refresh();
   paintIcons();
+  if (review && report) tests.review();
   const start = performance.now();
   let nextIcons = 0;
   function tick(now) {
@@ -838,6 +887,7 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
       }
       lastFrame = now;
       render(ctx, w, h, editor.stage, view.x, scale, true, null, now / 1000, selected, view.y);
+      tests.draw(ctx);
       drawSelection(now / 1000);
       drawPin(now);
       if (now > nextIcons) {
@@ -852,6 +902,7 @@ export function showEditor({ editor, view, dirty, changed, save, leave, play }) 
     cancelGesture();
     window.removeEventListener('blur', cancelGesture);
     document.removeEventListener('visibilitychange', suspend);
+    tests.close();
     view.scroll = palette.scrollLeft;
     window.removeEventListener('keydown', shortcuts);
     observer.disconnect();

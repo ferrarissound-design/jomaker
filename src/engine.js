@@ -122,6 +122,7 @@ export class GameEngine {
       this.checkpoint = null;
       this.elapsed = 0;
       this.deaths = 0;
+      this.lastMiss = null;
     }
     const spawn = this.checkpoint ?? this.stage.playerStart;
 
@@ -606,7 +607,7 @@ export class GameEngine {
 
       if (overlaps(shot, this.player)) {
         if (this.juracoreTimer > 0) continue;
-        this.die();
+        this.die('shot', shot);
         return true;
       }
 
@@ -799,7 +800,7 @@ export class GameEngine {
       if (!overlaps(p, e)) continue;
       const stomp = p.vy >= 0 && movement.bottomBefore <= (e.type === 'trikeEnemy' ? e.prevY : e.y) + 10;
       if (e.type === 'trikeEnemy' && this.juracoreTimer <= 0) {
-        if (hitTrike(this, e, stomp)) return this.die();
+        if (hitTrike(this, e, stomp)) return this.die(e.type, e);
       } else if (stomp || this.juracoreTimer > 0) {
         this.enemies.splice(this.enemies.indexOf(e), 1);
         if (stomp) {
@@ -811,7 +812,7 @@ export class GameEngine {
         this.stompSerial++;
         this.updateEnemyDoors();
       } else {
-        return this.die();
+        return this.die(e.type, e);
       }
     }
 
@@ -819,7 +820,7 @@ export class GameEngine {
     this.updateCannons(dt);
     if (this.updateProjectiles(dt)) return;
 
-    if (p.y > this.stage.height * TILE + 100) return this.die();
+    if (p.y > this.stage.height * TILE + 100) return this.die('fall');
 
     const switchesNow = new Set();
 
@@ -855,7 +856,7 @@ export class GameEngine {
 
       if (!overlaps(p, pickupBounds(o))) continue;
 
-      if (o.type === 'spike' && this.juracoreTimer <= 0) return this.die();
+      if (o.type === 'spike' && this.juracoreTimer <= 0) return this.die('spike', o);
       if (o.type === 'coin' && !this.coins.has(key)) {
         this.coins.add(key);
         this.coinSerial++;
@@ -888,7 +889,20 @@ export class GameEngine {
     this.restoreDynamicSolids();
   }
 
-  die() {
+  die(cause = 'fall', hit) {
+    // Respawn immediately replaces the player, enemies and projectiles. Keep
+    // the tile of the actual contact, not a moving enemy's starting square.
+    this.lastMiss = { cause };
+    if (cause === 'spike') {
+      this.lastMiss.x = hit.x;
+      this.lastMiss.y = hit.y;
+    } else if (hit) {
+      const p = this.player;
+      const x = (Math.max(p.x, hit.x) + Math.min(p.x + p.w, hit.x + hit.w)) / 2;
+      const y = (Math.max(p.y, hit.y) + Math.min(p.y + p.h, hit.y + hit.h)) / 2;
+      this.lastMiss.x = Math.floor(x / TILE);
+      this.lastMiss.y = Math.floor(y / TILE);
+    }
     this.deaths++;
     this.reset(false);
   }
